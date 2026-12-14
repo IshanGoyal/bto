@@ -1,5 +1,6 @@
 export type Kind = 'Founder' | 'Leader' | 'Researcher' | 'Engineer' | 'Contributor'
 export interface Claim {
+  result?: import('./olympiads').Result
   connection?: Connection
   record?: string
   kind:

@@ -11,6 +11,7 @@ import {
   ChevronRight,
   FileText,
   Link2,
+  Medal,
   Network,
   Search,
   UserRound,
@@ -18,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import {
-  findPeople,
+  searchDirectory,
   fold,
   groupKey,
   indexDirectory,
@@ -28,6 +29,7 @@ import {
   type PublicIndex,
   type PublicPerson,
 } from './directory'
+import { events, medals, olympiads, olympiadIntent, type OlympiadFilter } from './olympiads'
 import { WaveMark } from './WaveMark'
 import './explorer.css'
 
@@ -69,6 +71,76 @@ function Tide() {
         />
       ))}
     </svg>
+  )
+}
+
+function CompetitionFilters({
+  intent,
+  results,
+  change,
+}: {
+  intent: NonNullable<ReturnType<typeof olympiadIntent>>
+  results: ReturnType<typeof searchDirectory>
+  change: (q: string) => void
+}) {
+  const { filter, rest } = intent
+  function set(values: Partial<OlympiadFilter>) {
+    const { event, year, medal } = { ...filter, ...values }
+    change([event || 'Olympiad', medal, year, rest].filter(Boolean).join(' '))
+  }
+  return (
+    <section className="ex-olympiads" aria-label="Olympiad results">
+      <div className="ex-events" role="group" aria-label="Subject">
+        <button aria-pressed={!filter.event} onClick={() => set({ event: undefined })}>
+          All <span>{count(results.total)}</span>
+        </button>
+        {events.map((code) => (
+          <button
+            key={code}
+            aria-pressed={filter.event === code}
+            onClick={() => set({ event: code })}
+          >
+            {olympiads[code][0]} <span>{count(results.counts.get(code) || 0)}</span>
+          </button>
+        ))}
+      </div>
+      <div className="ex-options">
+        <label>
+          <select
+            aria-label="Medal"
+            value={filter.medal || ''}
+            onChange={(e) => set({ medal: medals.find((m) => m === e.target.value) })}
+          >
+            <option value="">All medals</option>
+            {medals.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+          <ChevronDown />
+        </label>
+        <label>
+          <select
+            aria-label="Competition year"
+            value={filter.year || ''}
+            onChange={(e) => set({ year: e.target.value })}
+          >
+            <option value="">All years</option>
+            {Array.from({ length: 11 }, (_, i) => (
+              <option key={i}>{2018 - i}</option>
+            ))}
+          </select>
+          <ChevronDown />
+        </label>
+        <details>
+          <summary>Coverage</summary>
+          <p>
+            Individual international medals, 2008–2018. Biology excludes 2009 and 2012. Physics and
+            chemistry use independent results archives. Unresolved identities are held for review. A
+            person may appear in multiple subjects.
+          </p>
+        </details>
+      </div>
+    </section>
   )
 }
 
@@ -158,31 +230,56 @@ function PublicProfile({
               </button>
             ))}
         </div>
-        <h3>Work and sources</h3>
-        {p.credits.map((c, i) => {
-          const Icon = kindIcon[c.kind]
-          const group = index.groups.get(groupKey(c))
-          return (
-            <div className="ex-source" key={i}>
-              <Icon />
-              <div>
-                <a href={c.url} target="_blank" rel="noreferrer">
-                  {c.title} <ArrowUpRight />
-                </a>
-                <small>
-                  {[c.role, c.year, new URL(c.url).hostname.replace(/^www\./, '')]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-                {group && (
-                  <button onClick={() => go({ group: group.id })}>
-                    Explore {count(group.ids.length)} people <ArrowRight />
-                  </button>
-                )}
+        {p.credits.some((c) => c.result) && (
+          <>
+            <h3>Olympiad medals</h3>
+            {p.credits
+              .filter((c) => c.result)
+              .map((c) => {
+                const { event, medal, team } = c.result!
+                return (
+                  <div className="ex-source" key={event + c.year}>
+                    <Medal data-medal={medal} />
+                    <div>
+                      <a href={c.url} target="_blank" rel="noreferrer">
+                        {olympiads[event][0]} · {event} {c.year} <ArrowUpRight />
+                      </a>
+                      <small>
+                        {medal} · {team} · {new URL(c.url).hostname.replace(/^www\./, '')}
+                      </small>
+                    </div>
+                  </div>
+                )
+              })}
+          </>
+        )}
+        {p.credits.some((c) => !c.result) && <h3>Work and sources</h3>}
+        {p.credits
+          .filter((c) => !c.result)
+          .map((c, i) => {
+            const Icon = kindIcon[c.kind]
+            const group = index.groups.get(groupKey(c))
+            return (
+              <div className="ex-source" key={i}>
+                <Icon />
+                <div>
+                  <a href={c.url} target="_blank" rel="noreferrer">
+                    {c.title} <ArrowUpRight />
+                  </a>
+                  <small>
+                    {[c.role, c.year, new URL(c.url).hostname.replace(/^www\./, '')]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                  {group && (
+                    <button onClick={() => go({ group: group.id })}>
+                      Explore {count(group.ids.length)} people <ArrowRight />
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          )
-        })}
+            )
+          })}
         {!!p.teams.length && (
           <>
             <h3>Companies linked to this work</h3>
@@ -287,10 +384,15 @@ export function Explorer({ signIn }: { signIn: () => void }) {
   const open = (id: string) => navigate({ id }, 'person')
   const go = (values: Record<string, string>) => navigate(values)
   const words = useMemo(() => terms(q), [q])
-  const rows = useMemo(
-    () => (view === 'People' && index ? findPeople(index, q, field, team?.name, group?.id) : []),
+  const competition = view === 'People' ? olympiadIntent(fold(q)) : undefined
+  const results = useMemo(
+    () =>
+      view === 'People' && index
+        ? searchDirectory(index, q, field, team?.name, group?.id)
+        : undefined,
     [index, q, field, team, group, view]
   )
+  const rows = results?.rows || []
   const companies =
     directory?.companies.filter(
       (c) =>
@@ -429,7 +531,8 @@ export function Explorer({ signIn }: { signIn: () => void }) {
             </label>
           )}
         </div>
-        <div className="ex-filters">
+        <div className={'ex-filters' + (competition ? ' ex-has-events' : '')}>
+          {competition && <span className="ex-coverage">International medalists · 2008–2018</span>}
           {q || field || team || group ? (
             <>
               <button className="ex-clear" onClick={() => go({ view })}>
@@ -458,6 +561,13 @@ export function Explorer({ signIn }: { signIn: () => void }) {
             ))
           )}
         </div>
+        {competition && results && (
+          <CompetitionFilters
+            intent={competition}
+            results={results}
+            change={(q) => navigate({ q }, 'filter')}
+          />
+        )}
         {!index ? (
           <div role="status" className="ex-empty">
             {failure ? (
@@ -484,8 +594,8 @@ export function Explorer({ signIn }: { signIn: () => void }) {
               </h2>
               {view === 'People' && (
                 <>
-                  <span>Affiliation</span>
-                  <span>Selected work &amp; sources</span>
+                  <span>{competition ? 'Delegation' : 'Affiliation'}</span>
+                  <span>{competition ? 'Olympiad medals' : 'Selected work & sources'}</span>
                 </>
               )}
             </div>
@@ -497,8 +607,16 @@ export function Explorer({ signIn }: { signIn: () => void }) {
             )}
             {view === 'People' && (
               <div className="ex-rows">
-                {rows.slice(0, cap).map(({ p, work }) => {
-                  const Icon = kindIcon[work.kind]
+                {rows.slice(0, cap).map(({ p, work, awards }) => {
+                  const award = work.result
+                  const Icon = award ? Medal : kindIcon[work.kind]
+                  const first =
+                    award &&
+                    awards.filter(
+                      (c) => c.result.event === award.event && c.result.medal === award.medal
+                    )
+                  const years = first?.map((c) => c.year).join(', ')
+                  const extra = first ? awards.length - first.length : 0
                   return (
                     <button key={p.id} className="ex-person" onClick={() => open(p.id)}>
                       <span className="ex-name">
@@ -506,23 +624,37 @@ export function Explorer({ signIn }: { signIn: () => void }) {
                         <span>
                           {p.name}
                           <small>
-                            {p.fields
-                              .map((id) => index.sectors.get(id))
-                              .slice(0, 2)
-                              .join(' · ') || 'Public profile'}
+                            {competition
+                              ? p.org
+                              : p.fields
+                                  .map((id) => index.sectors.get(id))
+                                  .slice(0, 2)
+                                  .join(' · ') || 'Public profile'}
                           </small>
                         </span>
                       </span>
                       <span className="ex-org">
-                        {p.org || '—'}
-                        <small>{p.role}</small>
+                        {competition
+                          ? award?.team
+                          : p.org || (award ? 'Team · ' + award.team : '—')}
+                        {!competition && <small>{p.role}</small>}
                       </span>
                       <span className="ex-work">
-                        <Icon />
+                        <Icon data-medal={award?.medal} />
                         <span>
-                          {work.kind === 'Organization'
-                            ? [work.role, work.title].join(' · ')
-                            : work.title}
+                          {award ? (
+                            <>
+                              {olympiads[award.event][0]} · {award.event}
+                              <small>
+                                {award.medal} · {years}
+                                {extra > 0 ? ' · +' + extra + ' more' : ''}
+                              </small>
+                            </>
+                          ) : work.kind === 'Organization' ? (
+                            [work.role, work.title].join(' · ')
+                          ) : (
+                            work.title
+                          )}
                         </span>
                       </span>
                       <ChevronRight />

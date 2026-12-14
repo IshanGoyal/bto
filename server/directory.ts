@@ -1,3 +1,4 @@
+import { chemistryURL } from './olympiads'
 import { createHash } from 'node:crypto'
 import { appendCredits, norm } from './companies'
 import { reconcileProfiles } from './identities'
@@ -24,7 +25,13 @@ function external(value: string) {
 
 function credit(c: Claim): PublicCredit | undefined {
   if (
-    !external(c.url) ||
+    (!external(c.url) &&
+      !(
+        c.kind === 'Achievement' &&
+        c.result?.event === 'IChO' &&
+        /^\d{4}$/.test(c.date || '') &&
+        c.url === chemistryURL(Number(c.date))
+      )) ||
     c.role === 'Work history' ||
     c.source === 'Manual correction' ||
     !c.title ||
@@ -41,6 +48,9 @@ function credit(c: Claim): PublicCredit | undefined {
     role,
     url,
     year,
+    ...(kind === 'Achievement' && c.result
+      ? { result: { event: c.result.event, team: c.result.team, medal: c.result.medal } }
+      : {}),
     org: kind === 'Organization' ? undefined : c.org?.split(' · ')[0] || undefined,
   }
 }
@@ -92,7 +102,7 @@ export function directory(catalog: Catalog, discoveries: Person[] = []): Directo
     if (!credits.length) continue
     const seen = new Set<string>()
     const links = credits.filter((c) => {
-      const key = [c.kind, c.title, c.url].join('|')
+      const key = [c.kind, c.title, c.url, c.result && c.year].join('|')
       if (seen.has(key)) return false
       seen.add(key)
       return true

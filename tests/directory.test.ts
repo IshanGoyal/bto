@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { directory } from '../server/directory'
-import { findPeople, indexDirectory } from '../src/directory'
+import { addOlympiads, chemistryURL } from '../server/olympiads'
+import { findPeople, indexDirectory, searchDirectory } from '../src/directory'
 import type { Catalog } from '../server/store'
 import type { Person, Claim } from '../src/types'
 const work: Claim = {
@@ -72,4 +73,76 @@ test('Visitors can search a source, field, company, misspelled name or shared pr
   assert.equal(findPeople(index, 'robot', 'robotics', 'Example').length, 2)
   assert.equal(findPeople(index, 'walking', '', '', index.networks[0].id).length, 2)
   assert.equal(findPeople(index, 'PRIVATE_THESIS').length, 0)
+})
+
+test('Olympiad counts distinct medalists, keeps every year, and ignores title-only mentions', () => {
+  const people = [person('a', 'Cedar Example'), person('b', 'Rye Example')]
+  people[1].claims = [{ ...work, kind: 'Paper', title: 'Solving Olympiad geometry' }]
+  addOlympiads(people, {
+    captured: '2026-12-14',
+    biology: {},
+    people: [
+      [
+        'a',
+        'Cedar Example',
+        [
+          ['IMO', 2017, 'Gold', 'Canada', '123'],
+          ['IMO', 2016, 'Gold', 'Canada', '123'],
+          ['IOI', 2017, 'Silver', 'Canada', '43'],
+        ],
+      ],
+      ['olympiad-00000000000000000001', 'Fern Example', [['IChO', 2014, 'Bronze', 'Germany', '']]],
+    ],
+  })
+  const index = indexDirectory(directory(project(people)))
+  const all = searchDirectory(index, 'Olympiads')
+  assert.equal(all.rows.length, 2)
+  assert.equal(all.counts.get('IMO'), 1)
+  assert.equal(all.counts.get('IOI'), 1)
+  assert.equal(all.counts.get('IChO'), 1)
+  assert.equal(findPeople(index, 'Math olympiad')[0].awards.length, 2)
+  assert.equal(findPeople(index, 'IOI gold').length, 0)
+  assert.equal(findPeople(index, 'informatics olympiad 2016').length, 0)
+  assert.equal(findPeople(index, 'IOI silver 2017')[0].p.org, 'Example')
+  assert.equal(findPeople(index, 'IOI silver 2017')[0].work.result?.team, 'Canada')
+  assert.equal(findPeople(index, 'olympiad geometry')[0].p.name, 'Rye Example')
+  assert.equal(findPeople(index, 'Olympiad', 'robotics').length, 1)
+  assert.equal(findPeople(index, 'Olympiad', '', 'Example').length, 1)
+  assert.equal(findPeople(index, 'chemistry olympiad')[0].work.url, chemistryURL(2014))
+  assert.equal(findPeople(index, 'IChO')[0].p.org, undefined)
+})
+test('Unreviewed identity assignments and duplicate awards fail closed', () => {
+  const people = [person('a', 'Cedar Example')]
+  const captured = '2026-12-14'
+  assert.throws(() =>
+    addOlympiads(people, {
+      captured,
+      biology: {},
+      people: [['a', 'Different Name', [['IMO', 2018, 'Gold', 'Canada', '12']]]],
+    })
+  )
+  assert.throws(() =>
+    addOlympiads(people, {
+      captured,
+      biology: {},
+      people: [
+        [
+          'a',
+          'Cedar Example',
+          [
+            ['IMO', 2018, 'Gold', 'Canada', '12'],
+            ['IMO', 2018, 'Gold', 'Canada', '12'],
+          ],
+        ],
+      ],
+    })
+  )
+  people[0].claims.push({
+    ...work,
+    kind: 'Achievement',
+    date: '2014',
+    result: { event: 'IChO', team: 'Canada', medal: 'Gold' },
+    url: chemistryURL(2014) + '&token=PRIVATE_TOKEN',
+  })
+  assert.doesNotMatch(JSON.stringify(directory(project(people))), /PRIVATE_TOKEN/)
 })

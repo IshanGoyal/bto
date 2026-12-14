@@ -876,3 +876,159 @@ dialog.explorer-login {
     height: 14dvh;
   }
 }
+
+.ex-filters.ex-has-events {
+  margin-bottom: 15px;
+}
+.ex-coverage {
+  font-size: 13px;
+  color: var(--quiet);
+  margin-right: 6px;
+}
+.ex-olympiads {
+  margin-bottom: 15px;
+}
+.ex-events,
+.ex-options {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.ex-events button {
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #344e6d;
+  border: 1px solid #dce5ef;
+  border-radius: 8px;
+  line-height: 1.45;
+}
+.ex-events span {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: #60748d;
+}
+.ex-events button:hover {
+  border-color: #91b1e3;
+  background: #f7faff;
+}
+.ex-events button[aria-pressed='true'] {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+}
+.ex-events button[aria-pressed='true'] span {
+  color: white;
+}
+.ex-options {
+  gap: 18px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: #47607c;
+}
+.ex-options label {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.ex-options select {
+  appearance: none;
+  cursor: pointer;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 7px 16px 7px 0;
+  color: inherit;
+  font: inherit;
+  field-sizing: content;
+}
+.ex-options label svg.lucide {
+  width: 13px;
+  position: absolute;
+  right: 0;
+  pointer-events: none;
+}
+.ex-options details {
+  margin-left: auto;
+  text-align: right;
+}
+.ex-options summary {
+  cursor: pointer;
+}
+.ex-options details[open] {
+  width: 100%;
+}
+.ex-options p {
+  text-align: left;
+  margin: 6px 0;
+  line-height: 1.6;
+}
+.ex-work svg[data-medal],
+.ex-source svg[data-medal] {
+  width: 17px;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.ex-work svg[data-medal='Gold'],
+.ex-source svg[data-medal='Gold'] {
+  color: #ae7510;
+}
+.ex-work svg[data-medal='Bronze'],
+.ex-source svg[data-medal='Bronze'] {
+  color: #af5b33;
+}
+.ex-person .ex-work svg[data-medal] + span {
+  display: block;
+  overflow: visible;
+}
+.ex-person .ex-work svg[data-medal] + span small {
+  margin-top: 2px;
+  white-space: normal;
+}
+.ex-olympiads ~ .ex-rows .ex-name small:empty {
+  display: none;
+}
+@media (max-width: 720px) {
+  .ex-has-events {
+    flex-wrap: wrap;
+  }
+  .ex-coverage {
+    width: 100%;
+    font-size: 12px;
+    margin-bottom: 3px;
+  }
+  .ex-events {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .ex-events button {
+    padding: 8px 9px;
+    justify-content: space-between;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .ex-events button:first-child {
+    grid-column: 1/-1;
+  }
+  .ex-options {
+    gap: 12px;
+  }
+  .ex-olympiads ~ .ex-rows .ex-org {
+    white-space: normal;
+  }
+  .ex-olympiads ~ .ex-rows .ex-name small:not(:empty) {
+    display: inline;
+    font-size: 12px;
+  }
+  .ex-olympiads ~ .ex-rows .ex-name small:not(:empty)::before {
+    content: ' · ';
+  }
+  .ex-person .ex-work svg[data-medal] + span small {
+    display: inline;
+  }
+  .ex-person .ex-work svg[data-medal] + span small::before {
+    content: ' · ';
+  }
+}

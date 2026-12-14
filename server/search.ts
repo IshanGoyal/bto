@@ -1,3 +1,4 @@
+import { olympiadIntent, qualifies } from '../src/olympiads'
 import { norm, type Store } from './store'
 import type { Filters, Hit, Row } from '../src/types'
 const filler = new Set(
@@ -117,7 +118,7 @@ export async function search(
         ' '
       )
     : q
-  let normalized = (
+  let rawQuery = (
     fromArfur
       ? ''
       : program
@@ -133,7 +134,7 @@ export async function search(
           : scoped
   )
     .replace(/open source/g, 'opensource')
-    .replace(/competitive programming/g, 'competitivecoding')
+    .replace(/competitive (?:programming|programmers?)\b/g, 'competitivecoding')
     .replace(/machine learning/g, 'ml')
     .replace(/reinforcement learning/g, 'rl')
     .replace(/artificial intelligence/g, 'ai')
@@ -149,9 +150,16 @@ export async function search(
       for (const b of store.profile(root.id).branches)
         for (const other of b.people)
           linked.set(store.ids.get(other.id)!, b.title + ' · ' + root.name)
-      normalized = normalized.split(relation[0])[0]
+      rawQuery = rawQuery.split(relation[0])[0]
     }
   }
+  const competition = olympiadIntent(rawQuery)
+  const normalized = competition?.rest ?? rawQuery
+  const award = (i: number) =>
+    competition &&
+    store.people[i].claims.find(
+      (c) => c.kind === 'Achievement' && c.result && qualifies(c.result, c.date, competition.filter)
+    )
   const terms = [...new Set(normalized.split(' ').filter((x) => x && !filler.has(x)))].slice(0, 14)
   const exact = terms.map((t) => concepts[t] || [t])
   const hard = terms.map((t, i) => (required.has(t) || t === 'rl' ? i : -1)).filter((i) => i >= 0)
@@ -159,6 +167,7 @@ export async function search(
   const allowed = (i: number) => {
     const r = store.rows[i]
     return (
+      (!competition || award(i)) &&
       (!fromArfur || feedPeople.has(r.id)) &&
       (!builderKey ||
         r.builder?.links.some(
@@ -213,11 +222,16 @@ export async function search(
       const link = r.builder?.links.find((l) => l.key === builderKey)
       results.push({
         i,
-        score: +leader * 2 + weight + (link?.confirmation ? 1 : 0),
+        score:
+          (competition && !r.id.startsWith('olympiad-') ? 10 : 0) +
+          +leader * 2 +
+          weight +
+          (link?.confirmation ? 1 : 0),
         match:
           feedPeople.get(r.id) ||
           (program ? link?.role : link?.detail) ||
           linked.get(i) ||
+          award(i)?.detail ||
           member?.evidence.detail,
       })
       return
@@ -238,9 +252,16 @@ export async function search(
       sim = near.get(i) || 0
     if ((!n && sim < 0.48) || (n < Math.ceil(terms.length * 0.6) && sim < 0.45)) return
     let score = (n / terms.length) * 7 + sim * 3 + (fts.get(i) || 0) + Number(leader) * 0.18
+    // Distinguish a repeated IOI record with professional work from text-only mentions.
+    if (terms.includes('competitivecoding') && !r.id.startsWith('olympiad-')) {
+      const wins = store.people[i].claims.filter(
+        (c) => c.result?.event === 'IOI' && c.result.medal === 'Gold'
+      )
+      if (wins.length) score += 3 + Math.min(wins.length, 3) * 2
+    }
     if (store.names[i] === q) score += 22
     else if (store.names[i].includes(q)) score += 11
-    if (norm(r.org) === q) score += 4
+    if (norm(r.org) === q || r.builder?.orgAliases?.some((alias) => norm(alias) === q)) score += 30
     const found =
       store.people[i].claims.find(
         (c) =>
@@ -257,7 +278,11 @@ export async function search(
     results.push({
       i,
       score,
-      match: linked.get(i) || found?.detail || (n ? r.reason : 'Related work · ' + r.reason),
+      match:
+        linked.get(i) ||
+        award(i)?.detail ||
+        found?.detail ||
+        (n ? r.reason : 'Related work · ' + r.reason),
     })
   }
   if (candidates) for (const i of candidates) test(i)

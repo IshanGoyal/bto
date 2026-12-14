@@ -1,4 +1,5 @@
 import { reconcileProfiles, type IdentityReview } from './identities'
+import { addOlympiads } from './olympiads'
 import { addBuilders } from './builders'
 import { addProgram } from './programs'
 import { mergePosts, signalRecords, timeOf, type FeedState } from './signals'
@@ -52,6 +53,8 @@ export function readCatalog(): Catalog {
     c.identities = JSON.parse(fs.readFileSync('data/identities.json', 'utf8'))
   if (fs.existsSync('data/programs.json'))
     c.program = addProgram(c.people, JSON.parse(fs.readFileSync('data/programs.json', 'utf8')))
+  if (fs.existsSync('data/olympiads.json'))
+    addOlympiads(c.people, JSON.parse(fs.readFileSync('data/olympiads.json', 'utf8')))
   c.feed = JSON.parse(fs.readFileSync('data/arfurgrok.json', 'utf8'))
   c.sources.push(
     {
@@ -167,7 +170,12 @@ export class Store {
     const fresh = this.get<Person[]>('fresh', [])
     const byId = new Map<string, Person>()
     const feed = this.feed()
-    const records = feed ? signalRecords(feed, this.catalog.people) : { leads: [], profiles: [] }
+    const records = feed
+      ? signalRecords(
+          feed,
+          this.catalog.people.filter((p) => !p.id.startsWith('olympiad-'))
+        )
+      : { leads: [], profiles: [] }
     this.signals = records.leads
     for (const p of [...this.catalog.people, ...fresh, ...records.profiles]) {
       const q = Object.hasOwn(edits, p.id) ? edits[p.id] : p

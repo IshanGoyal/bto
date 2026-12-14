@@ -1,4 +1,6 @@
+import { olympiadIntent, qualifies, medals, type Result, type EventCode } from './olympiads'
 export type PublicCredit = {
+  result?: Result
   kind: 'Organization' | 'Project' | 'Paper' | 'Achievement'
   title: string
   role: string
@@ -134,8 +136,18 @@ export function indexDirectory(data: Directory) {
           p.name,
           top,
           ...p.fields.map((id) => sectors.get(id)),
-          ...p.credits.flatMap((c) => [c.title, c.org, c.role]),
+          ...p.credits.flatMap((c) => [
+            c.title,
+            c.org,
+            c.role,
+            c.result?.team,
+            c.result?.medal,
+            c.result && c.year,
+          ]),
         ].join(' ')
+      )
+      const awards = p.credits.filter(
+        (c): c is PublicCredit & { result: Result } => c.kind === 'Achievement' && !!c.result
       )
       const work =
         p.credits.find(
@@ -153,7 +165,7 @@ export function indexDirectory(data: Directory) {
         Math.min(p.credits.length, 6) +
         Math.min(p.tags.length, 3) +
         Number(/founder|ceo|professor/i.test(p.role || '')) * 5
-      return { p, name, org, names: name.split(' '), body, top, work, score }
+      return { p, name, org, names: name.split(' '), body, top, work, awards, score }
     })
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
   for (const [key, g] of groups) if (g.ids.length < 2) groups.delete(key)
@@ -167,8 +179,15 @@ export function indexDirectory(data: Directory) {
 }
 export type PublicIndex = ReturnType<typeof indexDirectory>
 export function findPeople(index: PublicIndex, q: string, field = '', team = '', group = '') {
-  const words = terms(q),
-    query = fold(q)
+  return searchDirectory(index, q, field, team, group).rows
+}
+
+export function searchDirectory(index: PublicIndex, q: string, field = '', team = '', group = '') {
+  const competition = olympiadIntent(fold(q))
+  const query = competition?.rest ?? fold(q)
+  const words = query.split(' ').some((t) => !filler.has(t)) || !competition ? terms(query) : []
+  const counts = new Map<EventCode, number>()
+  let total = 0
   const members = group
     ? new Set(index.groups.get(group)?.ids)
     : team
@@ -180,7 +199,28 @@ export function findPeople(index: PublicIndex, q: string, field = '', team = '',
       (!field || r.p.fields.includes(field)) &&
       matches(r.body, words, r.names)
   )
-  if (!words.length && !team) return hits
+  if (competition) {
+    const rows: typeof hits = []
+    const { event, ...other } = competition.filter
+    for (const row of hits) {
+      const matches = row.awards.filter((c) => qualifies(c.result, c.year, other))
+      if (!matches.length) continue
+      total++
+      for (const code of new Set(matches.map((c) => c.result.event)))
+        counts.set(code, (counts.get(code) || 0) + 1)
+      const awards = event ? matches.filter((c) => c.result.event === event) : matches
+      if (awards.length) rows.push({ ...row, awards, work: awards[0] })
+    }
+    rows.sort(
+      (a, b) =>
+        Number(!!b.p.org) - Number(!!a.p.org) ||
+        medals.indexOf(a.awards[0].result.medal) - medals.indexOf(b.awards[0].result.medal) ||
+        b.awards.length - a.awards.length ||
+        b.score - a.score
+    )
+    return { rows, counts, total }
+  }
+  if (!words.length && !team) return { rows: hits, counts, total }
   const rank = (r: (typeof hits)[number]) => {
     if (!query) return r.score + Number(r.p.org === team) * 30
     if (r.name === query) return 1000
@@ -193,8 +233,9 @@ export function findPeople(index: PublicIndex, q: string, field = '', team = '',
     if (r.org === query) return 200 + r.score
     return (r.top.includes(query) ? 90 : r.body.includes(query) ? 45 : 0) + r.score
   }
-  return hits
+  const rows = hits
     .map((r) => ({ r, n: rank(r) }))
     .sort((a, b) => b.n - a.n)
     .map((v) => v.r)
+  return { rows, counts, total }
 }
