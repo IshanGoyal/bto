@@ -11,6 +11,7 @@ export type PublicCredit = {
   year?: string
 }
 export type PublicPerson = {
+  photo?: import('./types').ProfilePhoto
   id: string
   name: string
   org?: string

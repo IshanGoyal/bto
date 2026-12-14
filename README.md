@@ -17,6 +17,12 @@ Open [localhost](http://127.0.0.1:4317). The local server binds to loopback with
 
 Try searching for “TypeScript”, opening a profile, adding a note or switching to the Brief tab. The sample data illustrates the schemas. Keep real data outside a public repository. The separate editorial pipeline and private data exports are excluded.
 
+## Profile pictures
+
+The public directory and signed-in workspace use a shared profile picture component. Each profile has a stable seascape illustration for missing or broken images. The profile drawer links to the source of a matched picture. A source may show an older competition photo or an account avatar.
+
+To add a reviewed picture, use the person's public ID from the built directory as the key in `data/profile-pictures.json`. Each entry includes the exact `name`, one matching public `credit` URL, a public HTTPS source page in `src` and a WebP filename in `file`. Use the first 16 lowercase hexadecimal characters of the thumbnail's SHA-256 digest plus `.webp` and store it in `public/pfp/`. Include `creator` and `license` when the source calls for attribution. Confirm the identity against the linked profile before adding the record. The cloud build copies only thumbnails referenced by the public directory. Both the manifest and the images stay outside the public code repository.
+
 ## Hosted mode
 
 The hosted app opens directly to a read-only directory. Its static `directory.json` is public and downloadable. Only use source data suitable for publication. `scripts/directory.ts` generates this file from the bundled catalog and OpenAlex snapshot before each cloud build. Private workspace data is excluded.

@@ -31,6 +31,7 @@ import {
   type PublicPerson,
 } from './directory'
 import { events, medals, olympiads, olympiadIntent, type OlympiadFilter } from './olympiads'
+import { ProfilePicture, PhotoCredit } from './ProfilePicture'
 import { WaveMark } from './WaveMark'
 import './explorer.css'
 
@@ -39,7 +40,7 @@ const views = ['People', 'Companies', 'Networks']
 const read = () => new URLSearchParams(location.hash.split('?')[1] || '')
 const link = (params: URLSearchParams) => '#explore' + (params.size ? '?' + params.toString() : '')
 const kindIcon = { Paper: FileText, Project: Boxes, Organization: Building2, Achievement: BookOpen }
-function Badge({ name }: { name: string }) {
+function CompanyBadge({ name }: { name: string }) {
   const parts = name.trim().split(/\s+/)
   const hue = [214, 162, 263, 19, 192, 340, 239][(name.codePointAt(0)! + name.length) % 7]
   return (
@@ -277,7 +278,7 @@ function PublicProfile({
           />
         )}
         <div className="ex-identity">
-          <Badge name={p.name} />
+          <ProfilePicture seed={p.id} src={p.photo?.path} />
           <div>
             <h2 id="profile-title">{p.name}</h2>
             <p>{[p.role, p.org].filter(Boolean).join(' · ')}</p>
@@ -380,13 +381,18 @@ function PublicProfile({
                 const other = index.byId.get(id)!
                 return (
                   <button key={id} onClick={() => open(id)}>
-                    <Badge name={other.name} />
+                    <ProfilePicture seed={other.id} src={other.photo?.path} />
                     {other.name}
                   </button>
                 )
               })}
             </div>
           </>
+        )}
+        {p.photo && (
+          <small className="ex-photo-credit">
+            <PhotoCredit photo={p.photo} />
+          </small>
         )}
       </div>
     </dialog>
@@ -700,7 +706,7 @@ export function Explorer({ signIn }: { signIn: () => void }) {
                   return (
                     <button key={p.id} className="ex-person" onClick={() => open(p.id)}>
                       <span className="ex-name">
-                        <Badge name={p.name} />
+                        <ProfilePicture seed={p.id} src={p.photo?.path} />
                         <span>
                           {p.name}
                           <small>
@@ -748,7 +754,7 @@ export function Explorer({ signIn }: { signIn: () => void }) {
                 {companies.map((c) => (
                   <button key={c.name} onClick={() => go({ team: c.name })}>
                     <span>
-                      <Badge name={c.name} />
+                      <CompanyBadge name={c.name} />
                       <b>{c.name}</b>
                     </span>
                     <small>{c.focus}</small>

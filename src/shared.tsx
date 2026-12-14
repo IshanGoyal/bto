@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { X, Plus, Minus, Maximize, FileText, Building2, Medal, GitFork } from 'lucide-react'
+import { ProfilePicture } from './ProfilePicture'
 import type { Filters, Row, Branch, ViewMode } from './types'
 export const initial: Filters = {
   q: '',
@@ -52,30 +53,16 @@ export function Avatar({
   size = 36,
   portrait,
 }: {
-  p: Pick<Row, 'name' | 'photo'>
+  p: Pick<Row, 'name' | 'photo' | 'pictureKey'> & { id?: string }
   size?: number
   portrait?: string
 }) {
-  const [failed, setFailed] = useState('')
-  const src = p.photo?.path || portrait
-  const words = p.name.split(' ')
-  const letters = (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase()
   return (
-    <span
-      className={'avatar tone' + (p.name.charCodeAt(0) % 5)}
-      style={{ height: size, width: size, fontSize: size * 0.345 }}
-    >
-      {letters}
-      {src && src !== failed && (
-        <img
-          src={src}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(src)}
-          alt=""
-        />
-      )}
-    </span>
+    <ProfilePicture
+      seed={p.pictureKey || p.id || p.name}
+      size={size}
+      src={p.photo?.path || portrait}
+    />
   )
 }
 export function Glyph({ b }: { b: Pick<Branch, 'title' | 'kind'> }) {

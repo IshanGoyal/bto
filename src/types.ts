@@ -17,6 +17,7 @@ export interface Claim {
   role: string
   evidence?: 'Directory' | 'Publication' | 'Biography' | 'Reviewed'
 }
+export type ProfilePhoto = { path: string; creator?: string; license?: string; src: string }
 export interface Person {
   builder?: Builder
   meetings?: Record<string, Meeting>
@@ -29,7 +30,8 @@ export interface Person {
   role: string
   claims: Claim[]
   shaper: string[]
-  photo?: { path: string; creator: string; license: string; src: string }
+  photo?: ProfilePhoto
+  pictureKey?: string
 }
 export type Row = Omit<Person, 'claims' | 'aliases'> & {
   reason: string
@@ -125,7 +127,7 @@ export type CompanyInfo = Company & {
   multiple: number
   counts: Record<Connection, number>
 }
-export type CompanyPerson = Pick<Person, 'id' | 'name' | 'photo' | 'kind'> & {
+export type CompanyPerson = Pick<Person, 'id' | 'name' | 'photo' | 'pictureKey' | 'kind'> & {
   meeting?: Meeting
   connection: Connection
   evidence: Claim

@@ -1,3 +1,7 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { ProfilePicture } from '../src/ProfilePicture'
+import { profilePhoto, publicId } from '../server/pictures'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { directory } from '../server/directory'
@@ -167,4 +171,43 @@ test('Unreviewed identity assignments and duplicate awards fail closed', () => {
     url: chemistryURL(2014) + '&token=PRIVATE_TOKEN',
   })
   assert.doesNotMatch(JSON.stringify(directory(project(people))), /PRIVATE_TOKEN/)
+})
+
+test('A thumbnail needs the reviewed ID, name and credit and never takes an arbitrary image URL', () => {
+  const key = publicId('example')
+  const entry = {
+    name: 'Cedar',
+    credit: work.url,
+    file: '0011223344556677.webp',
+    src: 'https://example.org/team',
+  }
+  const pictures = { [key]: entry }
+  assert.deepEqual(profilePhoto(key, 'Cedar', [work], pictures), {
+    path: '/pfp/' + entry.file,
+    src: entry.src,
+  })
+  assert.equal(profilePhoto('other', 'Cedar', [work], pictures), undefined)
+  assert.equal(profilePhoto(key, 'Another', [work], pictures), undefined)
+  assert.equal(profilePhoto(key, 'Cedar', [], pictures), undefined)
+  for (const change of [
+    { file: '../secret.webp' },
+    { file: 'https://example.org/photo' },
+    { src: 'https://example.org/secret?token=KEY' },
+    { src: 'javascript:alert(1)' },
+    { license: 'https://example.org/' },
+  ])
+    assert.equal(profilePhoto(key, 'Cedar', [work], { [key]: { ...entry, ...change } }), undefined)
+})
+
+test('Profile pictures are stable across sizes and have individual artwork without a photo', () => {
+  const render = (seed: string, src?: string, size?: number) =>
+    renderToStaticMarkup(createElement(ProfilePicture, { seed, src, size }))
+  const art = (seed: string, size?: number) =>
+    render(seed, undefined, size).match(/<svg.*<\/svg>/)?.[0]
+  assert.ok(art('a'))
+  assert.equal(art('a'), art('a', 64))
+  assert.notEqual(art('a'), art('b'))
+  const photo = render('a', '/pfp/0011223344556677.webp')
+  assert.match(photo, /<img.*loading="lazy"/)
+  assert.match(photo, /src="\/pfp\/0011223344556677.webp"/)
 })

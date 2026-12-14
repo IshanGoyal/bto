@@ -12,6 +12,7 @@ import {
   Search,
   GitMerge,
 } from 'lucide-react'
+import { PhotoCredit } from './ProfilePicture'
 import { api, Avatar, count, when, Modal } from './shared'
 import { MoveLine, sharedWork } from './Networks'
 import { directRole, roleLabel } from './types'
@@ -353,14 +354,7 @@ export function Dossier({
         {tip && <NewLead change={change} id={id} done={() => setTip(false)} />}
         {p.photo && (
           <p className="byline">
-            Portrait by {p.photo.creator} ·{' '}
-            <a href={p.photo.src} target="_blank" rel="noreferrer">
-              Wikimedia Commons
-            </a>{' '}
-            ·{' '}
-            <a href={p.photo.license} target="_blank" rel="noreferrer">
-              License
-            </a>
+            <PhotoCredit photo={p.photo} />
           </p>
         )}
         <button

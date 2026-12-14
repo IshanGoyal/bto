@@ -460,6 +460,14 @@ dialog.ex-profile {
   height: 56px;
   font-size: 17px;
 }
+.ex-profile .ex-photo-credit {
+  margin-top: 22px;
+  overflow-wrap: anywhere;
+}
+.ex-photo-credit a {
+  color: inherit;
+  text-underline-offset: 2px;
+}
 .ex-identity p {
   font-size: 14px;
   color: var(--quiet);

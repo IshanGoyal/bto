@@ -1,5 +1,5 @@
 import { chemistryURL } from './olympiads'
-import { createHash } from 'node:crypto'
+import { profilePhoto, publicId } from './pictures'
 import { appendCredits, norm } from './companies'
 import { reconcileProfiles } from './identities'
 import type { Catalog } from './store'
@@ -140,10 +140,11 @@ export function directory(
             ? 'Publication affiliation'
             : 'Project credit'
     const tags = [...new Set(p.claims.filter((c) => credit(c)).flatMap((c) => c.skills))]
-    const id = createHash('sha256').update(p.id).digest('hex').slice(0, 14)
+    const id = publicId(p.id)
     people.push({
       id,
       name: p.name,
+      photo: profilePhoto(id, p.name, links),
       org,
       role,
       fields: p.sectors.filter((id) => sectors.some((s) => s.id === id)),

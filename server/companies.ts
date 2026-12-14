@@ -88,6 +88,7 @@ export class CompanyIndex {
           name: p.name,
           kind: p.kind,
           photo: p.photo,
+          pictureKey: p.pictureKey,
           evidence,
           connection: connection(evidence),
           sources: new Set(claims.map((c) => c.url)).size,

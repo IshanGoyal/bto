@@ -16,5 +16,7 @@ test-results/
 *.pem
 
 /data/
+/public/pfp/
+/public/portraits/
 /research/
 .github/

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 const root = '.cloud'
 fs.mkdirSync(root, { recursive: true })
-// Stage only public app assets. Portrait files stay out of the unauthenticated build.
+// Only the reviewed thumbnails referenced by the directory are staged below.
 fs.mkdirSync(root + '/public', { recursive: true })
 for (const name of fs.readdirSync('public'))
   if (fs.statSync('public/' + name).isFile())
