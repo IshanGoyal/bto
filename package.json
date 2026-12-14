@@ -1,0 +1,56 @@
+{
+  "name": "bto",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "build:cloud": "node scripts/prepare-cloud.mjs && BTO_CLOUD=1 vite build",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "models": "node scripts/models.mjs",
+    "start": "BTO_NO_REFRESH=1 node --import tsx server/main.ts",
+    "dev": "BTO_NO_REFRESH=1 node --import tsx server/main.ts --dev",
+    "prestart": "node scripts/demo.mjs",
+    "pretest": "node scripts/demo.mjs",
+    "predev": "node scripts/demo.mjs",
+    "prebuild:cloud": "node scripts/demo.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@huggingface/transformers": "^3.8.1",
+    "@tailwindcss/vite": "^4.1.13",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
+    "@vercel/blob": "^2.9.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "@xyflow/react": "^13.1.0",
+    "better-sqlite3": "^11.10.0",
+    "cheerio": "^1.0.0",
+    "fast-xml-parser": "^5.12.1",
+    "graphology": "^0.26.0",
+    "jose": "^6.3.1",
+    "lucide-react": "^1.90.0",
+    "playwright": "^1.55.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.34.3",
+    "sigma": "^4.1.0",
+    "tailwindcss": "^4.1.13",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "usearch": "^2.21.0",
+    "vite": "^6.4.6",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2"
+  }
+}

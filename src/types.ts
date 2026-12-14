@@ -1,0 +1,189 @@
+export type Kind = 'Founder' | 'Leader' | 'Researcher' | 'Engineer' | 'Contributor'
+export interface Claim {
+  connection?: Connection
+  record?: string
+  kind:
+    'Organization' | 'Paper' | 'Project' | 'Achievement' | 'Role change' | 'Report' | 'Reports to'
+  title: string
+  detail: string
+  url: string
+  date?: string
+  org?: string
+  skills: string[]
+  pmid?: string
+  source: string
+  captured: string
+  role: string
+  evidence?: 'Directory' | 'Publication' | 'Biography' | 'Reviewed'
+}
+export interface Person {
+  builder?: Builder
+  meetings?: Record<string, Meeting>
+  id: string
+  name: string
+  aliases: string[]
+  sectors: string[]
+  kind: Kind
+  org: string
+  role: string
+  claims: Claim[]
+  shaper: string[]
+  photo?: { path: string; creator: string; license: string; src: string }
+}
+export type Row = Omit<Person, 'claims' | 'aliases'> & {
+  reason: string
+  skills: string[]
+  count: number
+  match?: string
+  latest: string
+}
+export type Sector = { id: string; name: string; labels: string[]; topic: string }
+export type Branch = {
+  id: string
+  title: string
+  kind: string
+  detail: string
+  role: string
+  url: string
+  people: Row[]
+  date?: string
+}
+export type WorkCredit = { id: string; name: string; work: string; url: string }
+export type WorkPath = WorkCredit & { via?: WorkCredit }
+export type Profile = { person: Person; branches: Branch[]; paths?: WorkPath[] }
+export type Hit = {
+  rows: Row[]
+  total: number
+  terms: string[]
+  suggestion?: string
+  semantic: boolean
+  ms: number
+}
+export type ViewMode = 'Depth' | 'Atlas' | 'Index'
+export type Filters = {
+  sector: string
+  kind: string
+  q: string
+  outside?: boolean
+  only: boolean
+  sort: string
+  mode: ViewMode
+  cols: string[]
+  group: string
+  skill: string
+  org: string
+  focus: string
+  branch: string
+}
+export type Lead = {
+  source?: string
+  via?: string
+  post?: string
+  notice?: boolean
+  move?: { name: string; handle?: string; from?: string; to?: string }
+  id: string
+  text: string
+  url: string
+  observed: string
+  published?: string
+  person?: string
+  status: 'open' | 'dismissed' | 'verified'
+  proof?: string
+  date?: string
+}
+export type Mark = { pinned?: boolean; watch?: boolean; note?: string; list?: string }
+export type Saved = { marks: Record<string, Mark>; views: Record<string, Filters>; leads: Lead[] }
+export type Stats = {
+  backup?: string
+  signals?: SourcesInfo
+  people: number
+  works: number
+  orgs: number
+  sectors: (Sector & { n: number; shapers: number; deep: number; examples: string[] })[]
+  sources: { name: string; url: string; note: string }[]
+  updated: string
+  refresh: any
+  semantic: boolean
+  voice: boolean
+  version: string
+}
+
+export type Connection = 'Team' | 'Affiliation' | 'Credit' | 'Directory'
+export type Company = {
+  name: string
+  aliases: string[]
+  sector: string
+  focus: string
+}
+export type CompanyInfo = Company & {
+  current: number
+  meetings: number
+  shortlist: number
+  total: number
+  multiple: number
+  counts: Record<Connection, number>
+}
+export type CompanyPerson = Pick<Person, 'id' | 'name' | 'photo' | 'kind'> & {
+  meeting?: Meeting
+  connection: Connection
+  evidence: Claim
+  sources: number
+  related: string[]
+}
+export type CompanyList = {
+  companies: CompanyInfo[]
+  total: number
+  captured: string
+}
+
+export type RoleEvidence =
+  'Company' | 'Self' | 'Indexed' | 'Dated' | 'Directory' | 'Work' | 'Legacy' | 'Successor' | 'Past'
+export interface Meeting {
+  status: RoleEvidence
+  proof: string
+  role: string
+  built?: string
+  workUrl?: string
+  otherUrl?: string
+  byline?: { position: number; authors: number }
+  why?: string
+  topic?: string
+  date?: string
+  rank?: number
+  custom?: boolean
+}
+export const roleLabel: Record<RoleEvidence, string> = {
+  Company: 'Company profile',
+  Self: 'Self-reported',
+  Indexed: 'Profile excerpt',
+  Dated: 'Dated role',
+  Directory: 'Directory lead',
+  Work: 'Work only',
+  Legacy: 'Before acquisition',
+  Successor: 'Now at AMD',
+  Past: 'Past role',
+}
+export const directRole = (m?: Meeting) => m?.status === 'Company' || m?.status === 'Self'
+export type BuilderLink = {
+  components?: string[]
+  key: 'macro' | 'jmail' | 'shared' | 'recommended'
+  work: string
+  role: string
+  detail: string
+  url: string
+}
+export type Builder = {
+  site?: string
+  portrait?: string
+  why?: string
+  bio?: string
+  links: BuilderLink[]
+}
+export interface SourcesInfo {
+  count: number
+  reported?: number
+  checked: string
+  errors?: string[]
+  people: number
+  latest?: string
+}

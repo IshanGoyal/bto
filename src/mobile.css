@@ -1,0 +1,235 @@
+.bottom-tabs,
+.mobile-account {
+  display: none;
+}
+.access {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 30px;
+  background: radial-gradient(ellipse at 50% 100%, #edf5ff, white 65%);
+}
+.access > div {
+  width: min(336px, 100%);
+  padding-bottom: 7vh;
+}
+.access .brand {
+  padding: 0;
+  margin: 0 0 48px;
+  height: auto;
+  font-size: 28px;
+}
+.access h1 {
+  font-size: 42px;
+}
+.access p,
+.daily p {
+  color: #51647a;
+  line-height: 1.6;
+  margin: 8px 0 15px;
+}
+.access label {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  margin: 24px 0 14px;
+}
+.access input {
+  font-size: 16px;
+  border: 1px solid #cbd7e8;
+  border-radius: 7px;
+  background: white;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.access button.primary {
+  width: 100%;
+  height: 43px;
+  justify-content: center;
+  gap: 10px;
+}
+.access [role='alert'] {
+  color: #a44328;
+}
+.daily .eyebrow {
+  color: var(--blue);
+  margin-bottom: 11px;
+}
+.daily .page-title {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.brief-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: clamp(18px, 4vw, 56px);
+  padding-top: 9px;
+}
+.brief-grid section,
+.daily details {
+  border-top: 1px solid var(--line);
+  padding: 20px 0 26px;
+}
+.brief-grid article {
+  border-top: 1px solid #e6edf4;
+  padding: 17px 0;
+}
+.brief-person,
+.brief-item,
+.brief-links,
+.brief-alerts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brief-person {
+  width: 100%;
+  flex-wrap: wrap;
+  font-size: 16px;
+  gap: 6px;
+  text-align: left;
+}
+.brief-person span,
+.brief-item small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.brief-person svg {
+  margin-left: auto;
+}
+.brief-item {
+  padding: 10px 0;
+  font-size: 13px;
+  border-bottom: 1px solid #edf1f5;
+}
+.brief-item small {
+  flex: 0 0 72px;
+}
+.brief-item button {
+  text-align: left;
+  flex: 1;
+}
+.brief-item a {
+  margin-left: auto;
+}
+.brief-links {
+  margin-top: 9px;
+}
+.brief-item button:hover,
+.brief-person:hover,
+.intro-line button,
+.daily summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+.intro-line {
+  background: #f3f7fc;
+  padding: 10px 12px;
+  font-size: 13px;
+  border-left: 2px solid var(--blue);
+  margin: 8px 0;
+}
+.brief-alerts {
+  flex-wrap: wrap;
+}
+@media (max-width: 830px) {
+  .bottom-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 3px max(4px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom))
+      max(4px, env(safe-area-inset-left));
+    border-top: 1px solid var(--line);
+    background: #fff;
+    flex: none;
+  }
+  .bottom-tabs button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 50px;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--muted);
+    min-width: 0;
+  }
+  .bottom-tabs svg.lucide {
+    width: 19px;
+    height: 19px;
+  }
+  .bottom-tabs button[aria-current='page'] {
+    color: var(--blue);
+    font-weight: 600;
+  }
+  .mobile-account {
+    display: block;
+    font-size: 13px;
+    text-align: left;
+    padding: 12px 20px;
+    border-top: 1px solid var(--line);
+  }
+  .app {
+    padding-top: env(safe-area-inset-top);
+  }
+  .brief-grid {
+    display: block;
+  }
+  .daily h1 {
+    font-size: 36px;
+  }
+  .step-tools button.icon,
+  .drawer .dialog-top button.icon,
+  .net-identity + .pin {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .drawer .panel-content {
+    padding-bottom: max(30px, env(safe-area-inset-bottom));
+  }
+  .drawer .dialog-top {
+    padding-top: env(safe-area-inset-top);
+  }
+  .toast {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  .drawer .actions {
+    flex-wrap: wrap;
+  }
+  .drawer .panel-content {
+    touch-action: pan-y pinch-zoom;
+  }
+  .app input:not([type='checkbox']),
+  .app textarea,
+  dialog input:not([type='checkbox']),
+  dialog textarea {
+    font-size: 16px;
+  }
+  .app input::placeholder {
+    font-size: 13px;
+  }
+  .live-report button.text,
+  .net-mobile button,
+  .net-mobile select {
+    min-height: 40px;
+  }
+}
+@media (max-height: 500px) {
+  .bottom-tabs {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .bottom-tabs button {
+    font-size: 10px;
+  }
+  .step-tools small {
+    display: none;
+  }
+  .brief-item {
+    gap: 5px;
+  }
+  .drawer .dialog-top {
+    padding-inline: 9px;
+  }
+}

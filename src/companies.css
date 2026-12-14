@@ -1,0 +1,423 @@
+.companies {
+  display: grid;
+  grid-template-columns: clamp(247px, 20.5vw, 335px) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+.company-list {
+  border-right: 1px solid var(--line);
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+.company-list-head {
+  padding: 30px 22px 12px;
+}
+.company-list-head h1 {
+  font-size: 32px;
+}
+.company-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 5px 0 19px;
+}
+.company-search,
+.company-list-head select {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0 10px;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  height: 35px;
+  font-size: 13px;
+  background: white;
+}
+.company-list-head select {
+  margin-top: 8px;
+}
+.company-search:focus-within {
+  border-color: var(--blue);
+}
+.company-search svg {
+  color: var(--muted);
+}
+.company-search input {
+  width: 100%;
+  min-width: 0;
+  outline: 0;
+}
+.company-options {
+  overflow: auto;
+  padding: 0 12px 24px;
+  scrollbar-width: thin;
+  flex: 1;
+}
+.company-options button {
+  display: flex;
+  width: 100%;
+  padding: 11px 10px;
+  justify-content: flex-start;
+  font-size: 13px;
+  gap: 8px;
+  text-align: left;
+  border-radius: 6px;
+  font-weight: 510;
+  min-height: 42px;
+}
+.company-options button span {
+  white-space: normal;
+}
+.company-options button small {
+  margin-left: auto;
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+.company-options button svg {
+  width: 14px;
+  color: var(--muted);
+}
+.company-options button:hover {
+  background: var(--soft);
+}
+.company-options .picked {
+  color: var(--blue);
+  background: #eaf2ff;
+}
+.company-options .picked small,
+.company-options .picked svg,
+.company-person .bookmarked {
+  color: var(--blue);
+}
+.company-detail {
+  overflow: auto;
+  padding: 31px clamp(24px, 3.2vw, 64px) 80px;
+  min-width: 0;
+}
+button.company-back {
+  display: none;
+}
+.company-heading {
+  margin: 9px 0 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.company-heading h1 {
+  font-size: clamp(34px, 3.1vw, 52px);
+  line-height: 1.08;
+}
+.company-heading .outline {
+  font-size: 12px;
+  height: 33px;
+}
+.company-focus {
+  color: #556478;
+  font-size: 14px;
+}
+.company-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-top: 20px;
+  gap: 21px;
+}
+.company-tabs span {
+  font: 11px var(--mono);
+  opacity: 0.85;
+}
+.company-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 12px;
+  color: #41536b;
+  gap: 10px 18px;
+  margin-top: 16px;
+}
+.company-filters label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  cursor: pointer;
+}
+.company-filters input {
+  accent-color: var(--blue);
+}
+.company-filters small {
+  font: 11px var(--mono);
+  margin-left: auto;
+  color: var(--muted);
+}
+.company-guide {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin: 10px 0 16px;
+}
+.company-guide p {
+  margin: 8px 0;
+}
+.company-person {
+  display: grid;
+  grid-template-columns: minmax(152px, 30%) minmax(0, 1fr) 30px;
+  gap: 18px;
+  min-height: 82px;
+  align-items: center;
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+}
+.company-person button:not(.icon) {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+.company-person button:hover,
+.company-work a:hover {
+  color: var(--blue);
+}
+.company-identity {
+  gap: 11px;
+}
+.company-identity b {
+  font-size: 14px;
+  font-weight: 580;
+  display: block;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.company-identity small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.company-work > button {
+  font-size: 13px;
+  line-height: 1.43;
+  color: #283b50;
+  overflow-wrap: anywhere;
+}
+.company-work > div {
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.company-work a {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.company-work a svg.lucide {
+  width: 12px;
+  height: 12px;
+}
+.company-work > div button {
+  color: #265fb0;
+}
+.more-people {
+  display: flex;
+  margin: 24px auto;
+}
+@media (max-width: 1260px) {
+  .company-person {
+    gap: 12px;
+  }
+  .company-identity .avatar {
+    display: none;
+  }
+  .company-tabs {
+    gap: 16px;
+  }
+}
+@media (max-width: 800px) {
+  .companies {
+    display: flex;
+  }
+  .company-list,
+  .company-detail {
+    width: 100%;
+    border: none;
+  }
+  .companies.is-focused .company-list,
+  .companies:not(.is-focused) .company-detail {
+    display: none;
+  }
+  .company-options button {
+    font-size: 14px;
+    min-height: 47px;
+  }
+  .company-options .picked {
+    background: white;
+    color: inherit;
+  }
+  .company-detail {
+    padding: 20px var(--pad) 50px;
+  }
+  button.company-back {
+    display: flex;
+    margin-bottom: 20px;
+  }
+  .company-heading {
+    flex-wrap: wrap;
+  }
+  .company-heading h1 {
+    font-size: 35px;
+  }
+  .company-heading .outline {
+    font-size: 11px;
+    padding: 0 9px;
+  }
+  .company-filters small {
+    display: none;
+  }
+  .company-person {
+    grid-template-columns: minmax(0, 1fr) 33px;
+    gap: 6px;
+  }
+  .company-identity .avatar {
+    display: flex;
+  }
+  .company-work {
+    grid-column: 1/-1;
+    grid-row: 2;
+    padding-left: 45px;
+  }
+  .company-work > div {
+    font-size: 11px;
+    gap: 5px 10px;
+  }
+  .company-identity b {
+    font-size: 15px;
+  }
+}
+.company-notice {
+  display: inline-block;
+  font-size: 12px;
+  color: #75502d;
+  line-height: 1.5;
+  margin-top: 7px;
+}
+.company-notice svg.lucide {
+  display: inline;
+  width: 12px;
+  height: 12px;
+}
+.company-filters .company-search {
+  width: clamp(180px, 31%, 285px);
+  font-size: 12px;
+  height: 32px;
+}
+.company-filters select {
+  font-size: 12px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 7px;
+}
+.company-detail .meeting-group {
+  font: 560 14px/1.4 var(--sans, Inter, sans-serif);
+  letter-spacing: 0;
+  margin: 22px 0 11px;
+  color: #203e52;
+}
+.meeting-group span {
+  font: 12px var(--mono);
+  color: var(--muted);
+  margin-left: 4px;
+}
+.company-detail .meeting-group.verify {
+  color: #78511f;
+  margin: 30px 0 4px;
+}
+.meeting-caption {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-bottom: 13px;
+}
+.company-person.has-meeting {
+  align-items: start;
+  padding: 20px 0;
+  gap: 12px 24px;
+}
+.company-person.has-meeting .company-identity {
+  align-items: flex-start;
+}
+.company-identity .role-proof {
+  font-size: 11px;
+  color: #896029;
+  display: block;
+  margin-top: 6px;
+}
+.company-identity .role-proof.direct {
+  color: #127362;
+}
+.work-note,
+.meeting-note {
+  font-size: 13.5px;
+  line-height: 1.55;
+  max-width: 76ch;
+  overflow-wrap: anywhere;
+}
+.meeting-note {
+  margin-top: 6px;
+  color: #47586d;
+}
+.meeting-note strong {
+  font-weight: 600;
+  color: #24394f;
+  margin-right: 4px;
+}
+.has-meeting .company-work > div {
+  margin-top: 9px;
+}
+.has-meeting .company-work a,
+.meeting-dossier a {
+  color: #265fb0;
+}
+.meeting-dossier {
+  padding: 12px 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.meeting-dossier p {
+  margin: 6px 0;
+}
+.meeting-dossier a {
+  margin-right: 14px;
+  font-size: 12px;
+}
+@media (max-width: 800px) {
+  .company-person.has-meeting {
+    gap: 10px 6px;
+    padding: 17px 0;
+  }
+  .company-filters .company-search {
+    width: 100%;
+  }
+  .company-detail .company-tabs {
+    gap: 13px;
+    flex-wrap: wrap;
+  }
+  .company-detail .company-tabs button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .company-detail .company-tabs button span {
+    font-size: 10px;
+  }
+  .company-person.has-meeting .company-work {
+    padding: 0;
+  }
+  .company-identity .role-proof {
+    margin-top: 2px;
+  }
+}
