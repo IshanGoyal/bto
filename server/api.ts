@@ -1,3 +1,4 @@
+import { programAccounts } from './accounts'
 import { transcribe } from './models'
 import { brief } from './brief'
 import type { Store } from './store'
@@ -21,6 +22,7 @@ export async function dispatch(
           captured: store.catalog.captured,
         }
   }
+  if (route === 'program-lists') return programAccounts(store)
   if (route === 'builders') return store.rows.filter((p) => p.builder)
   if (route === 'stats')
     return {

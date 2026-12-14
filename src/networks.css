@@ -807,3 +807,61 @@
     font-size: 12px;
   }
 }
+.net-tabs.tabs {
+  overflow-x: auto;
+  gap: clamp(12px, 1.45vw, 24px);
+}
+.list-import {
+  font-size: 13px;
+  margin: 18px 0;
+  color: #465972;
+}
+.list-import summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.list-import textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  height: 94px;
+  margin: 10px 0;
+  display: block;
+  font: 12px var(--mono);
+}
+.list-import p {
+  margin-top: 9px;
+  line-height: 1.6;
+}
+.program-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.program-account b,
+.program-account button.text {
+  font-size: 14px;
+  font-weight: 590;
+  display: block;
+}
+.program-account > div:first-child a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.program-account svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+.program-account .net-chips {
+  justify-content: flex-end;
+  margin-top: 0;
+  flex-shrink: 0;
+  max-width: 48%;
+}

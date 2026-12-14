@@ -19,11 +19,13 @@ import {
 import type { Row, BuilderLink, Saved, Stats, Lead, ProgramDirectory } from './types'
 import type { Change } from './Panels'
 import { api, Avatar, when } from './shared'
+import { ProgramLists } from './ProgramLists'
 import './networks.css'
 
 const tabs = {
   all: 'All networks',
   paradigm: 'Paradigm',
+  lists: 'Program lists',
   jmail: 'Jmail',
   macro: 'Macrogrants',
   shared: 'Collaborators',
@@ -35,6 +37,7 @@ export function networkTab() {
   return Object.hasOwn(tabs, hash) ? (hash as NetworkTab) : 'all'
 }
 const details = {
+  lists: 'One row per X account, with links to every program list where it appears.',
   all: 'Explore people by fellowship, project credit, collaboration or public recommendation.',
   paradigm: 'See who identifies as a fellow, or review other accounts from the X list.',
   jmail: 'Creators and contributors credited by Jmail, with each person’s work.',
@@ -75,8 +78,8 @@ function ProgramSources({ directory }: { directory: ProgramDirectory }) {
       {expanded && (
         <>
           <p className="rail-intro">
-            Open the original X lists. Counts include all accounts and may overlap. These lists
-            haven’t been imported.
+            <a href="#people/lists">Browse unique accounts</a> across these lists. Each source count
+            includes overlapping accounts.
           </p>
           {directory.related
             .filter((s) => s.owner)
@@ -162,7 +165,7 @@ export function Networks({
   const [evidence, filterEvidence] = useState('Self-reported')
   const program = tab === 'paradigm' ? stats.program : undefined
   const visibleTabs = (Object.keys(tabs) as NetworkTab[]).filter(
-    (t) => t !== 'paradigm' || stats.program
+    (t) => !['lists', 'paradigm'].includes(t) || stats.program
   )
   useEffect(() => {
     const ac = new AbortController()
@@ -245,7 +248,7 @@ export function Networks({
               <Network /> People directory
             </div>
             <h1 className={program ? 'program-heading' : undefined}>
-              {program?.name || 'Builder networks'}
+              {tab === 'lists' ? 'Program lists' : program?.name || 'Builder networks'}
             </h1>
             <p>{details[tab]}</p>
           </div>
@@ -279,7 +282,8 @@ export function Networks({
           >
             {visibleTabs.map((t) => (
               <option value={t} key={t}>
-                {tabs[t]} · {network.filter((p) => belongs(p, t)).length}
+                {tabs[t]}
+                {t !== 'lists' && ' · ' + network.filter((p) => belongs(p, t)).length}
               </option>
             ))}
           </select>
@@ -296,281 +300,286 @@ export function Networks({
               className={tab === t ? 'chosen' : ''}
               onClick={() => chooseNetwork(t)}
             >
-              {tabs[t]} <span>{network.filter((p) => belongs(p, t)).length}</span>
+              {tabs[t]}{' '}
+              {t !== 'lists' && <span>{network.filter((p) => belongs(p, t)).length}</span>}
             </button>
           ))}
         </div>
-        <div className="net-grid">
-          <div className="net-list">
-            {program && (
-              <div className="program-scope">
-                <p className="rail-intro">
-                  <a href={program.url} target="_blank" rel="noreferrer">
-                    {program.count} on @{program.owner}’s list
-                  </a>
-                  {' · '}
-                  <a href={program.staffSource} target="_blank" rel="noreferrer">
-                    {program.excluded} staff excluded
-                  </a>
-                  {' · '}
-                  <time dateTime={program.captured}>Checked {program.captured}</time>
-                </p>
-                <div className="program-filters" role="group" aria-label="Fellowship evidence">
-                  {Object.entries({
-                    'Self-reported': reported,
-                    'List only': group.length - reported,
-                    All: group.length,
-                  }).map(([label, n]) => (
+        {tab === 'lists' && stats.program ? (
+          <ProgramLists directory={stats.program} open={open} />
+        ) : (
+          <div className="net-grid">
+            <div className="net-list">
+              {program && (
+                <div className="program-scope">
+                  <p className="rail-intro">
+                    <a href={program.url} target="_blank" rel="noreferrer">
+                      {program.count} on @{program.owner}’s list
+                    </a>
+                    {' · '}
+                    <a href={program.staffSource} target="_blank" rel="noreferrer">
+                      {program.excluded} staff excluded
+                    </a>
+                    {' · '}
+                    <time dateTime={program.captured}>Checked {program.captured}</time>
+                  </p>
+                  <div className="program-filters" role="group" aria-label="Fellowship evidence">
+                    {Object.entries({
+                      'Self-reported': reported,
+                      'List only': group.length - reported,
+                      All: group.length,
+                    }).map(([label, n]) => (
+                      <button
+                        key={label}
+                        aria-pressed={evidence === label}
+                        onClick={() => {
+                          filterEvidence(label)
+                          expand('')
+                        }}
+                      >
+                        {label} <span>{n}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="net-tools">
+                <label className="net-find">
+                  <Search />
+                  <input
+                    aria-label="Filter this network"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder={
+                      program
+                        ? 'Filter by name, @handle or employer…'
+                        : 'Filter by name, employer or work…'
+                    }
+                  />
+                  {q && (
+                    <button aria-label="Clear network filter" onClick={() => setQ('')}>
+                      <X />
+                    </button>
+                  )}
+                </label>
+                <label className="net-sort">
+                  <ChevronsUpDown />
+                  <select
+                    aria-label="Sort network"
+                    value={sort}
+                    onChange={(e) => order(e.target.value)}
+                  >
+                    <option>Featured</option>
+                    <option>Name</option>
+                    <option>Most links</option>
+                  </select>
+                </label>
+                <button
+                  className="net-saved"
+                  aria-pressed={savedOnly}
+                  onClick={() => restrict(!savedOnly)}
+                >
+                  <Bookmark fill={savedOnly ? 'currentColor' : 'none'} />
+                  Saved only
+                </button>
+              </div>
+              <p className="list-caption">
+                {rows.length === roster.length ? rows.length : rows.length + ' of ' + roster.length}{' '}
+                people <span>{program ? 'Profile & evidence' : 'Work & connections'}</span>
+              </p>
+              {error ? (
+                <p className="blank">Unable to load networks.</p>
+              ) : !network.length ? (
+                <p className="blank">Loading directory…</p>
+              ) : (
+                !rows.length && (
+                  <p className="blank">
+                    No matches.{' '}
                     <button
-                      key={label}
-                      aria-pressed={evidence === label}
+                      className="text"
                       onClick={() => {
-                        filterEvidence(label)
-                        expand('')
+                        setQ('')
+                        restrict(false)
                       }}
                     >
-                      {label} <span>{n}</span>
+                      Clear filters
                     </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="net-tools">
-              <label className="net-find">
-                <Search />
-                <input
-                  aria-label="Filter this network"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder={
-                    program
-                      ? 'Filter by name, @handle or employer…'
-                      : 'Filter by name, employer or work…'
-                  }
-                />
-                {q && (
-                  <button aria-label="Clear network filter" onClick={() => setQ('')}>
-                    <X />
-                  </button>
-                )}
-              </label>
-              <label className="net-sort">
-                <ChevronsUpDown />
-                <select
-                  aria-label="Sort network"
-                  value={sort}
-                  onChange={(e) => order(e.target.value)}
-                >
-                  <option>Featured</option>
-                  <option>Name</option>
-                  <option>Most links</option>
-                </select>
-              </label>
-              <button
-                className="net-saved"
-                aria-pressed={savedOnly}
-                onClick={() => restrict(!savedOnly)}
-              >
-                <Bookmark fill={savedOnly ? 'currentColor' : 'none'} />
-                Saved only
-              </button>
-            </div>
-            <p className="list-caption">
-              {rows.length === roster.length ? rows.length : rows.length + ' of ' + roster.length}{' '}
-              people <span>{program ? 'Profile & evidence' : 'Work & connections'}</span>
-            </p>
-            {error ? (
-              <p className="blank">Unable to load networks.</p>
-            ) : !network.length ? (
-              <p className="blank">Loading directory…</p>
-            ) : (
-              !rows.length && (
-                <p className="blank">
-                  No matches.{' '}
-                  <button
-                    className="text"
-                    onClick={() => {
-                      setQ('')
-                      restrict(false)
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                </p>
-              )
-            )}
-            {rows.map((p) => {
-              const links = connections(p),
-                main = links.find((l) => l.key === tab) || links[0]
-              const pinned = !!saved.marks[p.id]?.pinned,
-                active = expanded === p.id
-              const peers = network.filter((other) => other.id !== p.id && sharedWork(p, other))
-              const fellowship = programLink(p)
-              const cross = peers.filter((other) => belongs(other, 'jmail'))
-              const desc =
-                tab === 'all' && p.org !== 'Affiliation unlisted'
-                  ? p.reason
-                  : main.key === 'recommended'
-                    ? p.builder?.bio || main.detail
-                    : main.detail
-              return (
-                <article className={'person-entry' + (active ? ' expanded' : '')} key={p.id}>
-                  <div className="person-body">
-                    <button
-                      className="net-identity"
-                      onClick={() =>
-                        open(
-                          p.id,
-                          rows.map((r) => r.id)
-                        )
-                      }
-                    >
-                      <Avatar p={p} size={43} portrait={p.builder?.portrait} />
-                      <span>
-                        <b>{p.name}</b>
-                        <small>
-                          {p.org === 'Affiliation unlisted' ? p.role : p.org + ' · ' + p.role}
-                        </small>
-                      </span>
-                    </button>
-                    <button
-                      className={'icon pin' + (pinned ? ' pinned' : '')}
-                      aria-label={(pinned ? 'Unsave ' : 'Save ') + p.name}
-                      aria-pressed={pinned}
-                      onClick={() => change({ action: 'mark', id: p.id, pinned: !pinned })}
-                    >
-                      <Bookmark fill={pinned ? 'currentColor' : 'none'} />
-                    </button>
-                  </div>
-                  <div className="person-copy">
-                    <p>{desc}</p>
-                    <div className="net-chips">
-                      {fellowship && (
-                        <a
-                          className="program-handle"
-                          href={'https://x.com/' + fellowship.handle}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          @{fellowship.handle}
-                        </a>
-                      )}
-                      {links.map((l) => (
-                        <a
-                          key={l.url}
-                          title={l.work + ' · ' + l.role}
-                          href={l.confirmation || l.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <Label link={l} />
-                        </a>
-                      ))}
+                  </p>
+                )
+              )}
+              {rows.map((p) => {
+                const links = connections(p),
+                  main = links.find((l) => l.key === tab) || links[0]
+                const pinned = !!saved.marks[p.id]?.pinned,
+                  active = expanded === p.id
+                const peers = network.filter((other) => other.id !== p.id && sharedWork(p, other))
+                const fellowship = programLink(p)
+                const cross = peers.filter((other) => belongs(other, 'jmail'))
+                const desc =
+                  tab === 'all' && p.org !== 'Affiliation unlisted'
+                    ? p.reason
+                    : main.key === 'recommended'
+                      ? p.builder?.bio || main.detail
+                      : main.detail
+                return (
+                  <article className={'person-entry' + (active ? ' expanded' : '')} key={p.id}>
+                    <div className="person-body">
                       <button
-                        className="connection-toggle"
-                        aria-expanded={active}
-                        onClick={() => expand(active ? '' : p.id)}
+                        className="net-identity"
+                        onClick={() =>
+                          open(
+                            p.id,
+                            rows.map((r) => r.id)
+                          )
+                        }
                       >
-                        {!belongs(p, 'jmail') && cross.length
-                          ? 'With ' + cross[0].name
-                          : peers.length
-                            ? peers.length +
-                              (peers.length === 1 ? ' collaborator' : ' collaborators')
-                            : 'Details'}
-                        <ChevronDown />
+                        <Avatar p={p} size={43} portrait={p.builder?.portrait} />
+                        <span>
+                          <b>{p.name}</b>
+                          <small>
+                            {p.org === 'Affiliation unlisted' ? p.role : p.org + ' · ' + p.role}
+                          </small>
+                        </span>
+                      </button>
+                      <button
+                        className={'icon pin' + (pinned ? ' pinned' : '')}
+                        aria-label={(pinned ? 'Unsave ' : 'Save ') + p.name}
+                        aria-pressed={pinned}
+                        onClick={() => change({ action: 'mark', id: p.id, pinned: !pinned })}
+                      >
+                        <Bookmark fill={pinned ? 'currentColor' : 'none'} />
                       </button>
                     </div>
-                    {active && (
-                      <div className="net-detail">
-                        {p.builder?.why && (
-                          <p>
-                            <strong>Why meet</strong> {p.builder.why}
-                          </p>
+                    <div className="person-copy">
+                      <p>{desc}</p>
+                      <div className="net-chips">
+                        {fellowship && (
+                          <a
+                            className="program-handle"
+                            href={'https://x.com/' + fellowship.handle}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            @{fellowship.handle}
+                          </a>
                         )}
-                        {peers.length > 0 && (
-                          <div className="net-peers">
-                            {peers.map((peer) => (
-                              <button key={peer.id} onClick={() => open(peer.id)}>
-                                <Avatar p={peer} size={22} />
-                                {peer.name}
-                                <small>{sharedWork(p, peer)}</small>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        <div className="actions">
-                          <button className="text" onClick={() => open(p.id)}>
-                            Full profile <ArrowRight />
-                          </button>
-                          {p.builder?.site &&
-                            p.builder.site !== 'https://x.com/' + fellowship?.handle && (
-                              <a target="_blank" rel="noreferrer" href={p.builder.site}>
-                                Personal page <ArrowUpRight />
-                              </a>
-                            )}
-                        </div>
+                        {links.map((l) => (
+                          <a
+                            key={l.url}
+                            title={l.work + ' · ' + l.role}
+                            href={l.confirmation || l.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <Label link={l} />
+                          </a>
+                        ))}
+                        <button
+                          className="connection-toggle"
+                          aria-expanded={active}
+                          onClick={() => expand(active ? '' : p.id)}
+                        >
+                          {!belongs(p, 'jmail') && cross.length
+                            ? 'With ' + cross[0].name
+                            : peers.length
+                              ? peers.length +
+                                (peers.length === 1 ? ' collaborator' : ' collaborators')
+                              : 'Details'}
+                          <ChevronDown />
+                        </button>
                       </div>
-                    )}
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-          {program ? (
-            <ProgramSources directory={program} />
-          ) : (
-            <aside className="net-rail">
-              <div className="rail-head">
-                <Radio />
-                <h2>Whispers</h2>
-                <button onClick={signals} aria-label="Open ArfurGrok feed">
-                  <ArrowUpRight />
-                </button>
-              </div>
-              <div className="rail-intro">
-                Unverified moves from{' '}
-                <a href="https://x.com/ArfurGrok" target="_blank" rel="noreferrer">
-                  @ArfurGrok
-                </a>
-              </div>
-              {latest.map((l) => (
-                <button
-                  className="move-item"
-                  key={l.id}
-                  onClick={() => open(l.person!, [...new Set(latest.map((x) => x.person!))])}
-                >
-                  <span className={l.move!.to ? 'moving-in' : 'moving-out'}>
-                    {l.move!.to ? <ArrowDownLeft /> : <ArrowUpRight />}
-                  </span>
-                  <span>
-                    <b>{l.move!.name}</b>
-                    <MoveLine lead={l} />
-                  </span>
-                  <time>{when(l.published!).split(',')[0]}</time>
-                </button>
-              ))}
-              <button onClick={signals} className="all-signals">
-                View all {stats.signals?.count} posts <ArrowRight />
-              </button>
-              <div className="rail-note">
-                <FileCheck2 />{' '}
-                <div>
-                  <b>How people are connected</b>
-                  <p>
-                    Shared work links named collaborators. Recommendations come from Luke Igel’s
-                    public list. Neither establishes personal trust.
-                  </p>
-                  <a href="https://jmail.world/about#built-by" target="_blank" rel="noreferrer">
-                    Jmail credits <ArrowUpRight />
-                  </a>
-                  <a href="https://macrogrants.com/#people" target="_blank" rel="noreferrer">
-                    Macrogrants board <ArrowUpRight />
+                      {active && (
+                        <div className="net-detail">
+                          {p.builder?.why && (
+                            <p>
+                              <strong>Why meet</strong> {p.builder.why}
+                            </p>
+                          )}
+                          {peers.length > 0 && (
+                            <div className="net-peers">
+                              {peers.map((peer) => (
+                                <button key={peer.id} onClick={() => open(peer.id)}>
+                                  <Avatar p={peer} size={22} />
+                                  {peer.name}
+                                  <small>{sharedWork(p, peer)}</small>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <div className="actions">
+                            <button className="text" onClick={() => open(p.id)}>
+                              Full profile <ArrowRight />
+                            </button>
+                            {p.builder?.site &&
+                              p.builder.site !== 'https://x.com/' + fellowship?.handle && (
+                                <a target="_blank" rel="noreferrer" href={p.builder.site}>
+                                  Personal page <ArrowUpRight />
+                                </a>
+                              )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+            {program ? (
+              <ProgramSources directory={program} />
+            ) : (
+              <aside className="net-rail">
+                <div className="rail-head">
+                  <Radio />
+                  <h2>Whispers</h2>
+                  <button onClick={signals} aria-label="Open ArfurGrok feed">
+                    <ArrowUpRight />
+                  </button>
+                </div>
+                <div className="rail-intro">
+                  Unverified moves from{' '}
+                  <a href="https://x.com/ArfurGrok" target="_blank" rel="noreferrer">
+                    @ArfurGrok
                   </a>
                 </div>
-              </div>
-            </aside>
-          )}
-        </div>
+                {latest.map((l) => (
+                  <button
+                    className="move-item"
+                    key={l.id}
+                    onClick={() => open(l.person!, [...new Set(latest.map((x) => x.person!))])}
+                  >
+                    <span className={l.move!.to ? 'moving-in' : 'moving-out'}>
+                      {l.move!.to ? <ArrowDownLeft /> : <ArrowUpRight />}
+                    </span>
+                    <span>
+                      <b>{l.move!.name}</b>
+                      <MoveLine lead={l} />
+                    </span>
+                    <time>{when(l.published!).split(',')[0]}</time>
+                  </button>
+                ))}
+                <button onClick={signals} className="all-signals">
+                  View all {stats.signals?.count} posts <ArrowRight />
+                </button>
+                <div className="rail-note">
+                  <FileCheck2 />{' '}
+                  <div>
+                    <b>How people are connected</b>
+                    <p>
+                      Shared work links named collaborators. Recommendations come from Luke Igel’s
+                      public list. Neither establishes personal trust.
+                    </p>
+                    <a href="https://jmail.world/about#built-by" target="_blank" rel="noreferrer">
+                      Jmail credits <ArrowUpRight />
+                    </a>
+                    <a href="https://macrogrants.com/#people" target="_blank" rel="noreferrer">
+                      Macrogrants board <ArrowUpRight />
+                    </a>
+                  </div>
+                </div>
+              </aside>
+            )}
+          </div>
+        )}
       </div>
     </section>
   )

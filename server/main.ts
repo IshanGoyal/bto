@@ -1,3 +1,4 @@
+import { programAccounts } from './accounts'
 import { createServer } from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -92,6 +93,13 @@ const server = createServer(async (req, res) => {
     const route = url.pathname.slice(8)
     if (req.method === 'POST' && !req.headers['x-bto']) throw Error('Expected local request')
     const input = raw.length && route !== 'voice' ? JSON.parse(raw.toString()) : {}
+    if (
+      route === 'program-lists/import' &&
+      req.method === 'POST' &&
+      process.env.BTO_CONTAINER !== '1' &&
+      req.headers.origin === 'http://' + host
+    )
+      return send(programAccounts(store, input.accounts))
     if (route === 'session') return send({ authenticated: true, cloud: false })
     send(
       await dispatch(

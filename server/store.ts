@@ -1,3 +1,4 @@
+import { reconcileProfiles, type IdentityReview } from './identities'
 import { addBuilders } from './builders'
 import { addProgram } from './programs'
 import { mergePosts, signalRecords, timeOf, type FeedState } from './signals'
@@ -23,6 +24,7 @@ import type {
 import { Vectors, voiceReady } from './models'
 import { search } from './search'
 export type Catalog = {
+  identities?: IdentityReview
   program?: Stats['program']
   feed?: FeedState
   companies?: Company[]
@@ -46,6 +48,8 @@ export function readCatalog(): Catalog {
   if (process.env.BTO_CLOUD) for (const p of c.people) delete p.photo
   addCompanies(c)
   addBuilders(c.people)
+  if (fs.existsSync('data/identities.json'))
+    c.identities = JSON.parse(fs.readFileSync('data/identities.json', 'utf8'))
   if (fs.existsSync('data/programs.json'))
     c.program = addProgram(c.people, JSON.parse(fs.readFileSync('data/programs.json', 'utf8')))
   c.feed = JSON.parse(fs.readFileSync('data/arfurgrok.json', 'utf8'))
@@ -110,6 +114,7 @@ export class Store {
   rows: Row[] = []
   docs: string[] = []
   names: string[] = []
+  redirects = new Map<string, string>()
   ids = new Map<string, number>()
   links = new Map<string, number[]>()
   stats!: Stats
@@ -200,6 +205,19 @@ export class Store {
       p.shaper = unique([...p.shaper, ...from.shaper])
       byId.delete(m.id)
     }
+    // Existing notes, explicit decisions and manual merges always take priority.
+    const protectedIds = new Set([
+      ...Object.keys(edits),
+      ...Object.keys(this.get('marks', {})),
+      ...merges.flatMap((m) => [m.id, m.target]),
+    ])
+    for (const row of this.db.prepare('SELECT value FROM events').all() as { value: string }[]) {
+      const id = JSON.parse(row.value).person
+      if (id) protectedIds.add(id)
+    }
+    this.redirects = reconcileProfiles(byId, this.catalog.identities, protectedIds)
+    for (const lead of this.signals)
+      if (lead.person) lead.person = this.redirects.get(lead.person) || lead.person
     this.people = [...byId.values()]
     this.companies = new CompanyIndex(this.catalog.companies || [], this.people)
     this.ids = new Map()
@@ -344,10 +362,12 @@ export class Store {
     }
   }
   search(params: Partial<Filters> & { offset?: number; limit?: number; ids?: string[] }) {
+    if (params.ids)
+      params = { ...params, ids: params.ids.map((id) => this.redirects.get(id) || id) }
     return search(this, params)
   }
   profile(id: string): Profile {
-    const ix = this.ids.get(id)
+    const ix = this.ids.get(this.redirects.get(id) || id)
     if (ix === undefined) throw Error('Profile unavailable')
     const person = this.people[ix],
       branches: Branch[] = []
@@ -379,7 +399,8 @@ export class Store {
   }
   change(body: any) {
     const { marks, views, leads } = this.saved(),
-      id = clean(body.id, 180)
+      requested = clean(body.id, 180),
+      id = this.redirects.get(requested) || requested
     const p = this.people[this.ids.get(id) ?? -1]
     switch (body.action) {
       case 'mark': {
