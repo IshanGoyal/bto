@@ -1,6 +1,6 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { SignJWT, jwtVerify, createRemoteJWKSet } from 'jose'
-const issuer = 'bto-private'
+const issuer = 'bto-google-owner-v1'
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
 export const cookieName = '__Host-bto'
 export function same(a: string, b: string) {
@@ -13,9 +13,14 @@ function secret() {
   if (!key || key.length < 40) throw Error('Missing sign-in configuration')
   return Buffer.from(key)
 }
-export async function login(input: { key?: string; credential?: string }, host: string) {
+export async function login(input: { credential?: unknown }, host: string) {
   const client = process.env.BTO_GOOGLE_CLIENT_ID
-  if (input.credential && client && process.env.BTO_OWNER) {
+  if (
+    typeof input?.credential === 'string' &&
+    input.credential &&
+    client &&
+    process.env.BTO_OWNER
+  ) {
     try {
       const { payload } = await jwtVerify(input.credential, googleKeys, {
         issuer: ['https://accounts.google.com', 'accounts.google.com'],
@@ -33,17 +38,7 @@ export async function login(input: { key?: string; credential?: string }, host: 
     } catch {
       return
     }
-  } else {
-    if (
-      !input.key ||
-      typeof input.key !== 'string' ||
-      !same(
-        createHash('sha256').update(input.key.trim()).digest('hex'),
-        process.env.BTO_KEY_SHA256 || ''
-      )
-    )
-      return
-  }
+  } else return
   return new SignJWT({})
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject('owner')

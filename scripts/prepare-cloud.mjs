@@ -8,6 +8,8 @@ fs.mkdirSync(root + '/public', { recursive: true })
 for (const name of fs.readdirSync('public'))
   if (fs.statSync('public/' + name).isFile())
     fs.copyFileSync('public/' + name, root + '/public/' + name)
+// Only the public projection belongs in the static build. Fail closed if it cannot be built.
+execFileSync(process.execPath, ['--import', 'tsx', 'scripts/directory.ts'], { stdio: 'inherit' })
 if (fs.existsSync('.local/models'))
   fs.cpSync('.local/models', root + '/models', { recursive: true })
 try {

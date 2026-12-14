@@ -1,0 +1,603 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  Boxes,
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  Link2,
+  Network,
+  Search,
+  UserRound,
+  Users,
+  X,
+} from 'lucide-react'
+import {
+  findPeople,
+  fold,
+  groupKey,
+  indexDirectory,
+  matches,
+  terms,
+  type Directory,
+  type PublicIndex,
+  type PublicPerson,
+} from './directory'
+import { WaveMark } from './WaveMark'
+import './explorer.css'
+
+const count = (n: number) => n.toLocaleString('en-US')
+const views = ['People', 'Companies', 'Networks']
+const read = () => new URLSearchParams(location.hash.split('?')[1] || '')
+const link = (params: URLSearchParams) => '#explore' + (params.size ? '?' + params.toString() : '')
+const kindIcon = { Paper: FileText, Project: Boxes, Organization: Building2, Achievement: BookOpen }
+function Badge({ name }: { name: string }) {
+  const parts = name.trim().split(/\s+/)
+  const hue = [214, 162, 263, 19, 192, 340, 239][(name.codePointAt(0)! + name.length) % 7]
+  return (
+    <span
+      className="ex-avatar"
+      aria-hidden
+      style={{ background: 'hsl(' + hue + ' 50% 95%)', color: 'hsl(' + hue + ' 40% 36%)' }}
+    >
+      {(parts[0].slice(0, 1) + (parts.length > 1 ? parts.at(-1)!.slice(0, 1) : '')).toUpperCase()}
+    </span>
+  )
+}
+function Tide() {
+  return (
+    <svg className="ex-tide" viewBox="0 0 460 124" aria-hidden preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="tide-color">
+          <stop stopColor="#6699ea" stopOpacity="0" />
+          <stop offset=".43" stopColor="#6898fa" />
+          <stop offset="1" stopColor="#144fd1" />
+        </linearGradient>
+      </defs>
+      {Array.from({ length: 19 }, (_, i) => (
+        <path
+          key={i}
+          fill="none"
+          stroke="url(#tide-color)"
+          strokeWidth="1.15"
+          d={`M 0 ${48 + i * 2.8} C 115 ${-12 + i * 3} 148 ${145 - i * 4.2} 260 ${69 - i * 0.7} S 370 ${-5 + i * 6.4} 460 ${55 + i * 2.8}`}
+        />
+      ))}
+    </svg>
+  )
+}
+
+function PublicProfile({
+  p,
+  index,
+  close,
+  go,
+  open,
+}: {
+  p: PublicPerson
+  index: PublicIndex
+  close: () => void
+  go: (params: Record<string, string>) => void
+  open: (id: string) => void
+}) {
+  const modal = useRef<HTMLDialogElement>(null)
+  const [copied, setCopied] = useState(false)
+  const [manual, setManual] = useState(false)
+  useEffect(() => {
+    const dialog = modal.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  const profileURL = location.origin + location.pathname + link(new URLSearchParams({ id: p.id }))
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(profileURL)
+      setCopied(true)
+    } catch {
+      setManual(true)
+    }
+  }
+  const related = new Set<string>()
+  for (const c of p.credits) {
+    const g = index.groups.get(groupKey(c))
+    if (g && (g.kind === 'Project' || g.kind === 'Paper'))
+      for (const id of g.ids) if (id !== p.id) related.add(id)
+  }
+  return (
+    <dialog
+      ref={modal}
+      className="ex-profile"
+      aria-labelledby="profile-title"
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === modal.current) close()
+      }}
+    >
+      <div className="ex-profile-inner">
+        <div className="ex-actions">
+          <button onClick={copy}>
+            {copied ? <Check /> : <Link2 />}
+            {copied ? 'Copied' : 'Copy link'}
+          </button>
+          <button className="ex-icon" aria-label="Close profile" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {manual && (
+          <input
+            aria-label="Profile link"
+            readOnly
+            value={profileURL}
+            onFocus={(e) => e.target.select()}
+          />
+        )}
+        <div className="ex-identity">
+          <Badge name={p.name} />
+          <div>
+            <h2 id="profile-title">{p.name}</h2>
+            <p>{[p.role, p.org].filter(Boolean).join(' · ')}</p>
+          </div>
+        </div>
+        <div className="ex-tags">
+          {p.fields.map((f) => (
+            <button key={f} onClick={() => go({ field: f })}>
+              {index.sectors.get(f)}
+            </button>
+          ))}
+          {p.tags
+            .filter((t) => !p.fields.some((f) => index.sectors.get(f) === t))
+            .slice(0, 5)
+            .map((t) => (
+              <button key={t} onClick={() => go({ q: t })}>
+                {t}
+              </button>
+            ))}
+        </div>
+        <h3>Work and sources</h3>
+        {p.credits.map((c, i) => {
+          const Icon = kindIcon[c.kind]
+          const group = index.groups.get(groupKey(c))
+          return (
+            <div className="ex-source" key={i}>
+              <Icon />
+              <div>
+                <a href={c.url} target="_blank" rel="noreferrer">
+                  {c.title} <ArrowUpRight />
+                </a>
+                <small>
+                  {[c.role, c.year, new URL(c.url).hostname.replace(/^www\./, '')]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
+                {group && (
+                  <button onClick={() => go({ group: group.id })}>
+                    Explore {count(group.ids.length)} people <ArrowRight />
+                  </button>
+                )}
+              </div>
+            </div>
+          )
+        })}
+        {!!p.teams.length && (
+          <>
+            <h3>Companies linked to this work</h3>
+            <div className="ex-tags">
+              {p.teams.map((t) => (
+                <button key={t} onClick={() => go({ team: t })}>
+                  {t} <ChevronRight />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {!!related.size && (
+          <>
+            <h3>Also credited</h3>
+            <div className="ex-related">
+              {[...related].slice(0, 10).map((id) => {
+                const other = index.byId.get(id)!
+                return (
+                  <button key={id} onClick={() => open(id)}>
+                    <Badge name={other.name} />
+                    {other.name}
+                  </button>
+                )
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    </dialog>
+  )
+}
+
+export function Explorer({ signIn }: { signIn: () => void }) {
+  const [params, set] = useState(read)
+  const [directory, loaded] = useState<Directory>()
+  const [failure, fail] = useState(false)
+  const [cap, limit] = useState(35)
+  const [copied, copy] = useState(false)
+  const page = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const index = useMemo(() => directory && indexDirectory(directory), [directory])
+  const view = views.find((v) => v === params.get('view')) || 'People'
+  const q = params.get('q') || '',
+    field = params.get('field') || ''
+  const team = index?.companies.get(params.get('team') || '')
+  const group = index?.groups.get(params.get('group') || '')
+  const person = index?.byId.get(params.get('id') || '')
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/directory.json', { signal: controller.signal, credentials: 'omit' })
+      .then((r) => {
+        if (!r.ok) throw Error()
+        return r.json()
+      })
+      .then(loaded)
+      .catch(() => {
+        if (!controller.signal.aborted) fail(true)
+      })
+    const onBack = () => {
+      set(read())
+      copy(false)
+    }
+    const focus = (e: KeyboardEvent) => {
+      if (
+        !document.querySelector('dialog[open]') &&
+        ((e.key === '/' && e.target !== input.current) ||
+          ((e.metaKey || e.ctrlKey) && e.key === 'k'))
+      ) {
+        e.preventDefault()
+        input.current?.focus()
+      }
+    }
+    addEventListener('popstate', onBack)
+    addEventListener('hashchange', onBack)
+    addEventListener('keydown', focus)
+    return () => {
+      controller.abort()
+      removeEventListener('popstate', onBack)
+      removeEventListener('hashchange', onBack)
+      removeEventListener('keydown', focus)
+    }
+  }, [])
+  function navigate(
+    values: Record<string, string>,
+    mode: 'page' | 'filter' | 'person' | 'close' = 'page'
+  ) {
+    const next = mode === 'page' ? new URLSearchParams() : new URLSearchParams(params)
+    for (const [k, v] of Object.entries(values)) {
+      if (v) next.set(k, v)
+      else next.delete(k)
+    }
+    if (mode === 'filter' || mode === 'close') history.replaceState(null, '', link(next))
+    else history.pushState({ profile: mode === 'person' }, '', link(next))
+    if (mode === 'page' || mode === 'filter') {
+      limit(35)
+      page.current?.scrollTo(0, 0)
+    }
+    copy(false)
+    set(next)
+  }
+  const open = (id: string) => navigate({ id }, 'person')
+  const go = (values: Record<string, string>) => navigate(values)
+  const words = useMemo(() => terms(q), [q])
+  const rows = useMemo(
+    () => (view === 'People' && index ? findPeople(index, q, field, team?.name, group?.id) : []),
+    [index, q, field, team, group, view]
+  )
+  const companies =
+    directory?.companies.filter(
+      (c) =>
+        (!field || c.sector === field) &&
+        matches(
+          fold([c.name, c.focus, ...c.aliases, index?.sectors.get(c.sector)].join(' ')),
+          words
+        )
+    ) || []
+  const networks = index?.networks.filter((g) => matches(fold(g.name + ' ' + g.kind), words)) || []
+  const sources = directory?.sources.filter((s) => matches(fold(s.name), words)) || []
+  const size =
+    view === 'People' ? rows.length : view === 'Companies' ? companies.length : networks.length
+  const title = team?.name || group?.name || view
+  const samples =
+    view === 'People'
+      ? ['Reinforcement learning', 'Robotics', 'AI coding agents', 'Olympiad', 'Jmail']
+      : view === 'Companies'
+        ? ['Anthropic', 'Cursor', 'SpaceX', 'Figure']
+        : ['Jmail', 'Macrogrants', 'Paradigm', 'Composer']
+  const subtitle = team
+    ? 'Public roles, past affiliations and work credits. A credit alone doesn’t establish employment.'
+    : group
+      ? group.kind === 'X list'
+        ? 'Public list membership alone doesn’t confirm participation in the program.'
+        : group.kind === 'Directory'
+          ? 'People listed in the same public directory.'
+          : 'People credited on the same work.'
+      : view === 'People'
+        ? 'Search by name, company, field or what someone has built.'
+        : view === 'Companies'
+          ? 'Explore the people and published work connected to each company.'
+          : 'Follow the credits on shared projects, papers and public lists.'
+  return (
+    <div className="ex-page" ref={page}>
+      <header className="ex-head">
+        <div className="ex-width">
+          <button className="brand ex-brand" onClick={() => go({})} aria-label="BTO home">
+            <WaveMark />
+            <strong>BTO</strong>
+            <span>Boil the Ocean</span>
+          </button>
+          <nav aria-label="Browse">
+            {views.map((v) => (
+              <button
+                key={v}
+                aria-current={v === view ? 'page' : undefined}
+                onClick={() => go({ view: v })}
+              >
+                {v}
+              </button>
+            ))}
+          </nav>
+          <button className="ex-login" onClick={signIn}>
+            <UserRound /> Sign in
+          </button>
+        </div>
+      </header>
+      <main className="ex-width">
+        <div className="ex-intro">
+          {!group && !team && <Tide />}
+          {(team || group) && (
+            <button
+              className="ex-back"
+              onClick={() => go({ view: team ? 'Companies' : 'Networks' })}
+            >
+              <ArrowLeft /> All {team ? 'companies' : 'networks'}
+            </button>
+          )}
+          <h1>{title}</h1>
+          <p>
+            {subtitle}{' '}
+            {group && (
+              <a href={group.url} target="_blank" rel="noreferrer">
+                Source <ArrowUpRight />
+              </a>
+            )}
+          </p>
+        </div>
+        <div className="ex-box">
+          <Search />
+          <input
+            ref={input}
+            type="text"
+            aria-label={'Search ' + view.toLowerCase()}
+            placeholder={
+              view === 'People'
+                ? 'Search people or skills…'
+                : view === 'Companies'
+                  ? 'Search companies…'
+                  : 'Search networks…'
+            }
+            value={q}
+            onChange={(e) => navigate({ q: e.target.value }, 'filter')}
+          />
+          {q ? (
+            <button
+              className="ex-icon"
+              aria-label="Clear search"
+              onClick={() => {
+                navigate({ q: '' }, 'filter')
+                input.current?.focus()
+              }}
+            >
+              <X />
+            </button>
+          ) : (
+            <kbd>/</kbd>
+          )}
+          {view !== 'Networks' && (
+            <label className={'ex-select' + (field ? ' selected' : '')}>
+              <select
+                value={field}
+                aria-label="Field"
+                onChange={(e) => navigate({ field: e.target.value }, 'filter')}
+              >
+                <option value="">All fields</option>
+                {directory?.sectors
+                  .filter((s) =>
+                    view === 'Companies'
+                      ? directory.companies.some((c) => c.sector === s.id)
+                      : (!team && !group) ||
+                        index?.rows.some(
+                          (r) =>
+                            r.p.fields.includes(s.id) &&
+                            (team ? r.p.teams.includes(team.name) : group?.ids.includes(r.p.id))
+                        )
+                  )
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </select>
+              <ChevronDown />
+            </label>
+          )}
+        </div>
+        <div className="ex-filters">
+          {q || field || team || group ? (
+            <>
+              <button className="ex-clear" onClick={() => go({ view })}>
+                Clear filters <X />
+              </button>
+              <button
+                className="ex-share"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(location.href)
+                    copy(true)
+                  } catch {
+                    window.prompt('Share this link', location.href)
+                  }
+                }}
+              >
+                {copied ? <Check /> : <Link2 />}
+                {copied ? 'Copied' : 'Share view'}
+              </button>
+            </>
+          ) : (
+            samples.map((s) => (
+              <button key={s} onClick={() => navigate({ q: s }, 'filter')}>
+                {s}
+              </button>
+            ))
+          )}
+        </div>
+        {!index ? (
+          <div role="status" className="ex-empty">
+            {failure ? (
+              <>
+                <p>Couldn’t load the directory.</p>
+                <button onClick={() => location.reload()}>Try again</button>
+              </>
+            ) : (
+              'Loading directory…'
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="ex-section">
+              <h2 aria-live="polite">
+                {count(size)}{' '}
+                {size === 1
+                  ? view === 'People'
+                    ? 'person'
+                    : view === 'Companies'
+                      ? 'company'
+                      : 'network'
+                  : view.toLowerCase()}
+              </h2>
+              {view === 'People' && (
+                <>
+                  <span>Affiliation</span>
+                  <span>Selected work &amp; sources</span>
+                </>
+              )}
+            </div>
+            {!size && (
+              <div className="ex-empty">
+                <p>No matches in this view.</p>
+                <button onClick={() => go({ view })}>See all {view.toLowerCase()}</button>
+              </div>
+            )}
+            {view === 'People' && (
+              <div className="ex-rows">
+                {rows.slice(0, cap).map(({ p, work }) => {
+                  const Icon = kindIcon[work.kind]
+                  return (
+                    <button key={p.id} className="ex-person" onClick={() => open(p.id)}>
+                      <span className="ex-name">
+                        <Badge name={p.name} />
+                        <span>
+                          {p.name}
+                          <small>
+                            {p.fields
+                              .map((id) => index.sectors.get(id))
+                              .slice(0, 2)
+                              .join(' · ') || 'Public profile'}
+                          </small>
+                        </span>
+                      </span>
+                      <span className="ex-org">
+                        {p.org || '—'}
+                        <small>{p.role}</small>
+                      </span>
+                      <span className="ex-work">
+                        <Icon />
+                        <span>
+                          {work.kind === 'Organization'
+                            ? [work.role, work.title].join(' · ')
+                            : work.title}
+                        </span>
+                      </span>
+                      <ChevronRight />
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {view === 'Companies' && (
+              <div className="ex-companies">
+                {companies.map((c) => (
+                  <button key={c.name} onClick={() => go({ team: c.name })}>
+                    <span>
+                      <Badge name={c.name} />
+                      <b>{c.name}</b>
+                    </span>
+                    <small>{c.focus}</small>
+                    <span>
+                      {count(index.roster.get(c.name)!.length)} people <ArrowRight />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {view === 'Networks' &&
+              networks.slice(0, cap).map((g) => (
+                <button key={g.id} className="ex-network" onClick={() => go({ group: g.id })}>
+                  {g.kind === 'Paper' ? (
+                    <FileText />
+                  ) : g.kind === 'Project' ? (
+                    <Network />
+                  ) : (
+                    <Users />
+                  )}
+                  <span>
+                    {g.name}
+                    <small>{g.kind}</small>
+                  </span>
+                  <span>{count(g.ids.length)} people</span>
+                  <ChevronRight />
+                </button>
+              ))}
+            {view !== 'Companies' && size > cap && (
+              <button className="outline ex-more" onClick={() => limit(cap + 35)}>
+                Show more <ChevronDown />
+              </button>
+            )}
+            {view === 'Networks' && !!sources.length && (
+              <section className="ex-directories">
+                <h2>Program directories</h2>
+                {sources.map((s) => (
+                  <a key={s.url} target="_blank" rel="noreferrer" href={s.url}>
+                    {s.name} <ArrowUpRight />
+                  </a>
+                ))}
+              </section>
+            )}
+            {view === 'People' && (
+              <footer>Affiliations reflect the linked sources and may be historical.</footer>
+            )}
+            {person && (
+              <PublicProfile
+                p={person}
+                key={person.id}
+                index={index}
+                open={open}
+                go={go}
+                close={() =>
+                  history.state?.profile ? history.back() : navigate({ id: '' }, 'close')
+                }
+              />
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  )
+}

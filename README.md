@@ -19,7 +19,9 @@ Try searching for “TypeScript”, opening a profile, adding a note or switchin
 
 ## Hosted mode
 
-The Vercel entry point serves an authenticated single-owner workspace. It requires a private Blob store, a random high-entropy access key held by the owner, its SHA-256 hex digest in `BTO_KEY_SHA256`, a separate random signing secret of at least 40 characters in `BTO_SESSION_SECRET` and a separate random `CRON_SECRET`. Configure secrets only in the intended deployment environment. Keep preview and production storage separate.
+The hosted app opens directly to a read-only directory. Its static `directory.json` is public and downloadable. Only use source data suitable for publication. `scripts/directory.ts` generates this file from the bundled catalog and OpenAlex snapshot before each cloud build. Private workspace data is excluded.
+
+The private workspace requires a private Blob store, a random signing secret of at least 40 characters in `BTO_SESSION_SECRET` and a separate random `CRON_SECRET`. Keep preview and production storage separate.
 
 For owner-only Google sign-in, configure `BTO_GOOGLE_CLIENT_ID` and `BTO_OWNER` and register the HTTPS origin with Google. Optional browser notifications use a VAPID keypair in `BTO_PUSH_PUBLIC` and `BTO_PUSH_PRIVATE`. The owner email is the sender contact. Users must enable notifications on their device. The scheduled refresh writes a compressed snapshot and checks it can be read back. Treat backups and subscription endpoints as sensitive.
 

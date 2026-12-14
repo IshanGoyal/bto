@@ -1,0 +1,741 @@
+.ex-page {
+  height: 100dvh;
+  overflow: auto;
+  background: white;
+  scrollbar-gutter: stable;
+  --quiet: #596d85;
+}
+.ex-width {
+  width: min(1100px, 90%);
+  margin: auto;
+}
+.ex-head {
+  border-bottom: 1px solid #e4e9ef;
+  background: rgba(255, 255, 255, 0.97);
+  position: sticky;
+  top: 0;
+  z-index: 15;
+}
+.ex-head .ex-width,
+.ex-head nav,
+.ex-actions,
+.ex-tags,
+.ex-filters,
+.ex-name,
+.ex-work,
+.ex-identity,
+.ex-source,
+.ex-network,
+.ex-companies button > span,
+.ex-box {
+  display: flex;
+  align-items: center;
+}
+.ex-head .ex-width {
+  height: 76px;
+  gap: clamp(30px, 6vw, 100px);
+}
+.ex-head button.brand {
+  padding: 0;
+  height: auto;
+  gap: 10px;
+}
+.ex-head .ex-brand strong {
+  font: 650 29px/1 var(--serif);
+  letter-spacing: -1.4px;
+  margin-top: 5px;
+}
+.ex-head .ex-brand.brand > span:first-of-type {
+  font:
+    400 11px/1.2 Inter,
+    sans-serif;
+  padding: 0;
+  letter-spacing: -0.015em;
+  color: var(--quiet);
+}
+.ex-head nav {
+  height: 100%;
+  gap: 32px;
+}
+.ex-head nav button {
+  height: 100%;
+  border-bottom: 2px solid transparent;
+  font-size: 14px;
+  color: var(--quiet);
+  font-weight: 500;
+  padding-top: 2px;
+}
+.ex-head nav button[aria-current],
+.ex-head nav button:hover {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.ex-login {
+  margin-left: auto;
+  border: 1px solid #ced8e4;
+  border-radius: 8px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ex-login svg.lucide {
+  width: 15px;
+}
+.ex-page main.ex-width {
+  display: block;
+  height: auto;
+  padding-bottom: max(48px, env(safe-area-inset-bottom));
+}
+.ex-intro {
+  position: relative;
+  padding: 48px 0 25px;
+  isolation: isolate;
+}
+.ex-tide {
+  position: absolute;
+  bottom: 10px;
+  right: 0;
+  width: 42%;
+  height: 125px;
+  z-index: -1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ex-tide {
+    animation: ex-wave 10s ease-in-out infinite alternate;
+    transform-origin: center right;
+  }
+  @keyframes ex-wave {
+    to {
+      transform: translateY(6px) scaleY(0.83);
+    }
+  }
+}
+.ex-intro h1 {
+  font-size: clamp(37px, 4.6vw, 58px);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  line-height: 1.08;
+}
+.ex-intro p {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--quiet);
+  margin-top: 6px;
+  max-width: 690px;
+}
+.ex-tide ~ p {
+  max-width: 55%;
+}
+.ex-intro a,
+.ex-source a {
+  color: var(--blue);
+}
+.ex-intro a svg,
+.ex-source a svg {
+  display: inline;
+  vertical-align: middle;
+}
+.ex-back {
+  font-size: 13px;
+  color: var(--blue);
+  margin-bottom: 19px;
+}
+.ex-box {
+  border: 1px solid #c9d4e0;
+  box-shadow:
+    0 2px 6px #102b4a09,
+    0 6px 22px #12326204;
+  border-radius: 12px;
+  min-height: 58px;
+  gap: 14px;
+  padding: 0 16px 0 19px;
+  color: #60738a;
+}
+.ex-box:focus-within {
+  border-color: #6798eb;
+  box-shadow: 0 0 0 3px #dfeaff;
+}
+.ex-box > svg.lucide {
+  height: 21px;
+  width: 21px;
+  color: var(--blue);
+}
+.ex-box input {
+  height: 55px;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+  font-size: 16px;
+  outline: none;
+}
+.ex-box input::placeholder {
+  color: #77869a;
+}
+.ex-box kbd {
+  font: 13px var(--mono);
+  border: 1px solid #e1e7ee;
+  padding: 3px 8px;
+  border-radius: 5px;
+}
+.ex-select {
+  position: relative;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+  max-width: 40%;
+}
+.ex-select select {
+  appearance: none;
+  padding: 4px 25px 4px 0;
+  color: var(--ink);
+  width: 100%;
+  background: none;
+  font-weight: 500;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  field-sizing: content;
+}
+.ex-select.selected select {
+  color: var(--blue);
+}
+.ex-select svg.lucide {
+  position: absolute;
+  right: 0;
+  top: calc(50% - 8px);
+  pointer-events: none;
+}
+.ex-filters {
+  min-height: 37px;
+  margin: 12px 0 28px;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ex-filters button,
+.ex-tags button {
+  border: 1px solid #dfe6ee;
+  color: #465c76;
+  border-radius: 28px;
+  padding: 6px 12px;
+  line-height: 1.25;
+  font-size: 12px;
+  gap: 5px;
+  background: #fcfdff;
+}
+.ex-filters .ex-share {
+  margin-left: auto;
+}
+.ex-filters button svg.lucide,
+.ex-tags button svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.ex-filters button:hover,
+.ex-tags button:hover,
+.ex-login:hover,
+.ex-related button:hover,
+.ex-icon:hover,
+.ex-filters .ex-clear {
+  background: #f0f6ff;
+  border-color: #ccdcf8;
+  color: var(--blue);
+}
+.ex-page .ex-section,
+.ex-page .ex-person {
+  display: grid;
+  grid-template-columns: minmax(0, 31fr) minmax(0, 27fr) minmax(0, 42fr) 18px;
+  gap: 24px;
+  align-items: center;
+  padding: 0 12px;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid #e6ebf1;
+}
+.ex-page .ex-section {
+  height: 38px;
+  border-color: #d3deea;
+}
+.ex-section h2,
+.ex-section > span,
+.ex-profile h3 {
+  font: 400 11px/1.4 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--quiet);
+  margin: 0;
+}
+.ex-page .ex-person {
+  min-height: 83px;
+  font-size: 14px;
+  white-space: normal;
+  padding-block: 16px;
+}
+.ex-person:hover,
+.ex-network:hover {
+  background: #f7faff;
+}
+.ex-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  width: 39px;
+  height: 39px;
+  font-size: 12.5px;
+  font-weight: 560;
+  letter-spacing: -0.03em;
+}
+.ex-name,
+.ex-work,
+.ex-network {
+  gap: 13px;
+}
+.ex-name,
+.ex-network,
+.ex-identity {
+  font-size: 15px;
+  font-weight: 580;
+}
+.ex-name > span:last-child,
+.ex-org,
+.ex-work > span,
+.ex-network span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ex-person small,
+.ex-profile small,
+.ex-companies small,
+.ex-network small {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 4px;
+  line-height: 1.5;
+}
+.ex-person small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ex-person > svg.lucide,
+.ex-network > svg.lucide:last-child {
+  color: #8b9bb0;
+}
+.ex-org {
+  font-weight: 480;
+}
+.ex-work {
+  gap: 9px;
+  font-size: 13.5px;
+  color: #445a74;
+  line-height: 1.5;
+}
+.ex-work > span {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.ex-work svg.lucide,
+.ex-source > svg.lucide,
+.ex-network > svg.lucide:first-child {
+  color: #6786af;
+  width: 16px;
+}
+.ex-person:hover .ex-name,
+.ex-person:hover > svg.lucide,
+.ex-network:hover,
+.ex-network:hover > svg.lucide {
+  color: var(--blue);
+}
+.ex-companies {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 22px 0;
+}
+.ex-companies button {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 10px;
+  white-space: normal;
+  text-align: left;
+}
+.ex-companies button:hover {
+  border-color: #9abaf3;
+  box-shadow: 0 2px 9px #1a56aa0a;
+}
+.ex-companies b {
+  font-size: 16px;
+  font-weight: 580;
+}
+.ex-companies button > span {
+  gap: 12px;
+}
+.ex-companies button small {
+  font-size: 13px;
+  margin: 0 0 14px;
+}
+.ex-companies button > span:last-child {
+  margin-top: auto;
+  justify-content: space-between;
+  color: var(--blue);
+  font-size: 13px;
+}
+.ex-page .ex-network {
+  padding: 16px 12px;
+  text-align: left;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  justify-content: flex-start;
+}
+.ex-network span:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ex-network span:last-of-type {
+  font-size: 13px;
+  color: var(--quiet);
+  font-weight: 400;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.ex-directories h2 {
+  margin: 30px 0 10px;
+}
+.ex-directories a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 18px 8px 0;
+  font-size: 13px;
+}
+.ex-page button.ex-more {
+  display: flex;
+  margin: 25px auto;
+}
+.ex-page footer,
+.ex-empty {
+  padding: 30px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.ex-empty button {
+  color: var(--blue);
+  padding: 10px;
+}
+.ex-page .ex-icon,
+.explorer-login .ex-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  flex: none;
+}
+dialog.explorer-login {
+  width: min(375px, 94vw);
+}
+.explorer-login > div {
+  padding: 32px;
+}
+.explorer-login .ex-icon {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.explorer-login h2,
+dialog.ex-profile h2 {
+  font: 500 32px/1.1 var(--serif);
+  letter-spacing: -0.04em;
+}
+.explorer-login p {
+  margin: 12px 0 22px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.explorer-login p[role] {
+  margin-bottom: 0;
+  font-size: 13px;
+}
+dialog.ex-profile {
+  max-height: 94dvh;
+  width: min(600px, 94vw);
+  overscroll-behavior: contain;
+}
+.ex-profile-inner {
+  padding: 16px 30px 34px;
+  overflow-wrap: anywhere;
+}
+.ex-actions {
+  gap: 16px;
+  justify-content: flex-end;
+  color: var(--quiet);
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.ex-identity {
+  gap: 16px;
+}
+.ex-identity .ex-avatar {
+  width: 56px;
+  height: 56px;
+  font-size: 17px;
+}
+.ex-identity p {
+  font-size: 14px;
+  color: var(--quiet);
+  font-weight: 440;
+  margin-top: 4px;
+}
+.ex-profile .ex-tags,
+.ex-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 16px 0 6px;
+}
+.ex-tags button,
+.ex-related button {
+  white-space: normal;
+}
+.ex-profile h3 {
+  margin: 25px 0 6px;
+}
+.ex-source {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ex-source > svg {
+  margin-top: 2px;
+}
+.ex-source a {
+  display: inline;
+  font-weight: 520;
+}
+.ex-source button {
+  font-size: 12px;
+  color: var(--blue);
+  margin-top: 7px;
+}
+.ex-related button {
+  font-size: 13px;
+  justify-content: flex-start;
+  border-radius: 5px;
+  padding: 4px 10px 4px 0;
+  text-align: left;
+}
+.ex-related .ex-avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 10px;
+}
+@media (max-width: 920px) {
+  .ex-head nav {
+    gap: 19px;
+  }
+  .ex-companies {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ex-page .ex-person,
+  .ex-page .ex-section {
+    grid-template-columns: minmax(0, 33fr) minmax(0, 27fr) minmax(0, 40fr) 16px;
+    gap: 15px;
+    padding-inline: 4px;
+  }
+  .ex-width {
+    width: 92%;
+  }
+}
+@media (max-width: 720px) {
+  .ex-width {
+    width: calc(100% - 36px);
+  }
+  .ex-head .ex-width {
+    flex-wrap: wrap;
+    gap: 0;
+    height: 103px;
+    padding-top: 7px;
+  }
+  .ex-head nav {
+    order: 3;
+    width: 100%;
+    height: 42px;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .ex-head nav button {
+    flex: 1;
+    font-size: 13px;
+  }
+  .ex-head .ex-brand strong {
+    font-size: 25px;
+  }
+  .ex-head .ex-brand.brand > span:first-of-type {
+    font-size: 10.5px;
+  }
+  .ex-login {
+    font-size: 12px;
+    padding: 0 11px;
+    height: 33px;
+  }
+  .ex-intro {
+    padding: 26px 0 17px;
+  }
+  .ex-intro h1 {
+    font-size: 38px;
+  }
+  .ex-intro p,
+  .ex-tide ~ p {
+    font-size: 13px;
+    max-width: none;
+    margin-top: 8px;
+  }
+  .ex-tide {
+    top: 12px;
+    height: 58px;
+    width: 35%;
+  }
+  .ex-box {
+    gap: 8px;
+    min-height: 50px;
+    padding: 0 10px;
+    border-radius: 10px;
+  }
+  .ex-box input {
+    height: 48px;
+    font-size: 16px;
+  }
+  .ex-box input::placeholder {
+    font-size: 13.5px;
+  }
+  .ex-box kbd {
+    display: none;
+  }
+  .ex-box > svg.lucide {
+    width: 17px;
+  }
+  .ex-select {
+    padding-left: 8px;
+    max-width: 34%;
+  }
+  .ex-select select {
+    padding-right: 18px;
+    font-size: 12px;
+  }
+  .ex-filters {
+    margin: 9px 0 11px;
+  }
+  .ex-page .ex-person,
+  .ex-page .ex-section {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    gap: 5px 10px;
+    padding-inline: 0;
+  }
+  .ex-section > span {
+    display: none;
+  }
+  .ex-page .ex-person {
+    padding-block: 15px;
+    min-height: 0;
+  }
+  .ex-person > svg.lucide {
+    grid-column: 2;
+    grid-row: 1/4;
+  }
+  .ex-person .ex-name {
+    gap: 10px;
+    font-size: 15px;
+  }
+  .ex-person .ex-name small {
+    display: none;
+  }
+  .ex-person .ex-name > span:last-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ex-person .ex-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 11px;
+    margin-bottom: -18px;
+  }
+  .ex-org,
+  .ex-work {
+    padding-left: 44px;
+  }
+  .ex-org {
+    font-size: 12px;
+    color: var(--quiet);
+    font-weight: 460;
+  }
+  .ex-org small {
+    display: inline;
+  }
+  .ex-org small:not(:empty):before {
+    content: ' · ';
+  }
+  .ex-work {
+    font-size: 12.5px;
+    gap: 6px;
+    color: #345887;
+  }
+  .ex-work svg.lucide {
+    width: 13px;
+  }
+  .ex-work > span {
+    -webkit-line-clamp: 1;
+  }
+  .ex-network span:last-of-type {
+    font-size: 11px;
+  }
+  .ex-page .ex-network {
+    font-size: 13px;
+    padding: 13px 0;
+    gap: 8px;
+  }
+  .ex-profile-inner {
+    padding: 11px 18px 28px;
+  }
+  .ex-identity .ex-avatar {
+    width: 42px;
+    height: 42px;
+    font-size: 13px;
+  }
+  dialog.ex-profile h2 {
+    font-size: 29px;
+  }
+}
+@media (max-width: 520px) {
+  .ex-companies {
+    grid-template-columns: 1fr;
+    gap: 11px;
+  }
+  .ex-companies button {
+    padding: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .ex-head .ex-brand.brand > span:first-of-type {
+    display: none;
+  }
+  .ex-tide {
+    width: 27%;
+  }
+  .ex-box input::placeholder {
+    font-size: 12px;
+  }
+}

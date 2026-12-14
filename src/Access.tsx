@@ -1,107 +1,187 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, Bell, LogOut, RefreshCw } from 'lucide-react'
+import { Bell, ExternalLink, LogOut, RefreshCw, X } from 'lucide-react'
 import { api } from './shared'
-import { WaveMark } from './WaveMark'
+import { Explorer } from './Explorer'
 
 type Session = { authenticated: boolean; cloud: boolean; google?: string; push?: string }
 export let session: Session = { authenticated: false, cloud: false }
-export function Access({ children }: { children: ReactNode }) {
-  const [status, set] = useState('checking')
-  const google = useRef<HTMLDivElement>(null)
-  const [msg, show] = useState('')
-  const [busy, working] = useState(false)
-  function load() {
-    set('checking')
-    api<Session>('session')
-      .then((s) => {
-        session = s
-        set(s.authenticated ? 'in' : 'out')
-      })
-      .catch(() => set('offline'))
+const cloud = !!import.meta.env.BTO_PUBLIC
+function remember(value: boolean) {
+  try {
+    if (value) localStorage.setItem('bto.owner', '1')
+    else localStorage.removeItem('bto.owner')
+  } catch {}
+}
+function returning() {
+  try {
+    return localStorage.getItem('bto.owner') === '1'
+  } catch {
+    return false
   }
-  const enter = async (body: unknown) => {
-    working(true)
-    show('')
-    try {
-      await api('login', body)
-      load()
-    } catch (e) {
-      show((e as Error).message)
-    } finally {
-      working(false)
-    }
-  }
+}
+
+function GoogleDialog({ dismiss }: { dismiss: () => void }) {
+  const modal = useRef<HTMLDialogElement>(null)
+  const slot = useRef<HTMLDivElement>(null)
+  const [msg, say] = useState('Connecting to Google…')
+  const [attempt, retry] = useState(0)
   useEffect(() => {
-    load()
-    const signOut = () => set('out')
-    window.addEventListener('bto:expired', signOut)
-    if ('serviceWorker' in navigator && import.meta.env.PROD)
-      navigator.serviceWorker.register('/sw.js').catch(() => {})
-    return () => window.removeEventListener('bto:expired', signOut)
+    const d = modal.current!
+    d.showModal()
+    return () => d.close()
   }, [])
   useEffect(() => {
-    if (status !== 'out' || !session.google) return
+    let active = true
     const script = document.createElement('script')
-    script.src = 'https://accounts.google.com/gsi/client'
-    script.onload = () => {
-      const g = (window as any).google.accounts.id
-      g.initialize({
-        client_id: session.google,
-        callback: ({ credential }: { credential: string }) => enter({ credential }),
-      })
-      if (google.current)
-        g.renderButton(google.current, { theme: 'outline', size: 'large', width: 284 })
+    const unavailable = () => {
+      if (active) say('Google sign-in is unavailable. Please retry.')
     }
-    document.head.appendChild(script)
-    return () => script.remove()
-  }, [status])
+    async function enter({ credential }: { credential: string }) {
+      if (!active) return
+      say('Signing in…')
+      try {
+        await api('login', { credential })
+        remember(true)
+        location.replace('/?workspace=1#brief')
+      } catch (e) {
+        if (active) say((e as Error).message)
+      }
+    }
+    const start = async () => {
+      const info = await api<Session>('session')
+      if (!active) return
+      if (info.authenticated) {
+        remember(true)
+        location.replace('/?workspace=1#brief')
+        return
+      }
+      if (!info.google) return unavailable()
+      script.src = 'https://accounts.google.com/gsi/client'
+      script.onerror = unavailable
+      script.onload = () => {
+        if (!active || !slot.current) return
+        const g = (window as any).google?.accounts?.id
+        if (!g) return unavailable()
+        g.initialize({ client_id: info.google, callback: enter, auto_select: false })
+        g.renderButton(slot.current, {
+          theme: 'outline',
+          size: 'large',
+          width: Math.min(slot.current.clientWidth, 300),
+        })
+        say('')
+      }
+      document.head.appendChild(script)
+    }
+    void start().catch(unavailable)
+    return () => {
+      active = false
+      script.remove()
+    }
+  }, [attempt])
+  return (
+    <dialog
+      ref={modal}
+      className="explorer-login"
+      onCancel={dismiss}
+      onClick={(e) => {
+        if (e.target === modal.current) dismiss()
+      }}
+      aria-labelledby="owner-title"
+    >
+      <div>
+        <button className="ex-icon" aria-label="Close sign in" onClick={dismiss}>
+          <X />
+        </button>
+        <h2 id="owner-title">Private workspace</h2>
+        <p>Sign in with the owner’s Google account to open saved lists, notes and research.</p>
+        <div ref={slot} />
+        {msg && <p role="status">{msg}</p>}
+        {msg.includes('unavailable') && (
+          <button
+            className="outline"
+            onClick={() => {
+              say('Connecting to Google…')
+              retry((a) => a + 1)
+            }}
+          >
+            Try again
+          </button>
+        )}
+      </div>
+    </dialog>
+  )
+}
+
+export function Access({ children }: { children: ReactNode }) {
+  // A local hint only avoids a public-page flash. The server always verifies the session.
+  const [checkOwner] = useState(
+    () =>
+      !cloud ||
+      location.search === '?workspace=1' ||
+      (!location.hash.startsWith('#explore') && returning())
+  )
+  const [status, set] = useState(() => (checkOwner ? 'checking' : 'out'))
+  const [login, show] = useState(false)
+  useEffect(() => {
+    let active = true
+    const expired = () => {
+      active = false
+      session = { authenticated: false, cloud }
+      remember(false)
+      set(cloud ? 'out' : 'offline')
+    }
+    const storage = (e: StorageEvent) => {
+      if (e.key === 'bto.owner' && !e.newValue) expired()
+    }
+    const restore = (e: PageTransitionEvent) => {
+      if (e.persisted && cloud) location.reload()
+    }
+    const load = async () => {
+      try {
+        const s = await api<Session>('session')
+        if (!active) return
+        session = s
+        if (s.cloud) remember(s.authenticated)
+        set(s.authenticated ? 'in' : 'out')
+      } catch {
+        if (active) set(cloud ? 'out' : 'offline')
+      }
+    }
+    if (location.search === '?workspace=1')
+      history.replaceState(null, '', location.pathname + location.hash)
+    if (checkOwner) void load()
+    window.addEventListener('bto:expired', expired)
+    window.addEventListener('storage', storage)
+    window.addEventListener('pageshow', restore)
+    if ('serviceWorker' in navigator && import.meta.env.PROD)
+      void navigator.serviceWorker.register('/sw.js').catch(() => {})
+    return () => {
+      active = false
+      window.removeEventListener('bto:expired', expired)
+      window.removeEventListener('storage', storage)
+      window.removeEventListener('pageshow', restore)
+    }
+  }, [])
   if (status === 'in') return children
+  if (status === 'out')
+    return (
+      <>
+        <Explorer signIn={() => show(true)} />
+        {login && <GoogleDialog dismiss={() => show(false)} />}
+      </>
+    )
   return (
     <section className="access">
       <div>
-        <div className="brand">
-          <WaveMark />
-          <span>BTO</span>
-        </div>
-        {status === 'checking' ? (
-          <p>Opening workspace…</p>
-        ) : status === 'offline' ? (
+        {status === 'offline' ? (
           <>
             <h1>Can’t reach BTO</h1>
-            <p>Reconnect to open your private workspace.</p>
-            <button className="outline" onClick={load}>
-              <RefreshCw />
-              Retry
+            <button className="outline" onClick={() => location.reload()}>
+              <RefreshCw /> Retry
             </button>
           </>
         ) : (
-          <>
-            <h1>Welcome back</h1>
-            <p>Sign in to your private research workspace.</p>
-            <div ref={google} />
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                enter({ key: new FormData(e.currentTarget).get('key') })
-              }}
-            >
-              <label>
-                Workspace key
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  name="key"
-                  required
-                  placeholder="Enter your access key"
-                />
-              </label>
-              {msg && <p role="alert">{msg}</p>}
-              <button className="primary" disabled={busy}>
-                {busy ? 'Signing in…' : 'Open BTO'}
-                <ArrowRight />
-              </button>
-            </form>
-          </>
+          <p>Opening workspace…</p>
         )}
       </div>
     </section>
@@ -173,15 +253,23 @@ export function Alerts() {
 }
 export function SignOut() {
   return session.cloud ? (
-    <button
-      className="outline"
-      onClick={async () => {
-        await api('logout', {})
-        location.replace('/')
-      }}
-    >
-      <LogOut />
-      Sign out
-    </button>
+    <>
+      <a className="outline" href="/#explore" target="_blank" rel="noreferrer">
+        <ExternalLink />
+        Public directory
+      </a>
+      <button
+        className="outline"
+        onClick={async () => {
+          await api('logout', {})
+          session = { authenticated: false, cloud: true }
+          remember(false)
+          location.replace('/')
+        }}
+      >
+        <LogOut />
+        Sign out
+      </button>
+    </>
   ) : null
 }

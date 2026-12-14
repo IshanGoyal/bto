@@ -256,7 +256,7 @@ export function handler(workspace = shared) {
       if (route === 'login' && post) {
         const token = await login(input, host)
         if (!token)
-          return reply(401, { error: 'Sign-in failed. Check your access key or account.' })
+          return reply(401, { error: 'Use the Google account linked to this workspace.' })
         res.setHeader('Set-Cookie', sessionCookie(token))
         return reply(200, { authenticated: true })
       }
