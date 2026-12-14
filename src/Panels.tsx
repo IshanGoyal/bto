@@ -129,7 +129,7 @@ export function Dossier({
           </button>
         )}
         <div className="dossier-heading">
-          <Avatar p={p} size={64} portrait={p.builder?.portrait} />
+          <Avatar p={p} size={64} />
           <div>
             <h1>{p.name}</h1>
             <p>

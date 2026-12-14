@@ -433,7 +433,7 @@ export function Networks({
                           )
                         }
                       >
-                        <Avatar p={p} size={43} portrait={p.builder?.portrait} />
+                        <Avatar p={p} size={43} />
                         <span>
                           <b>{p.name}</b>
                           <small>

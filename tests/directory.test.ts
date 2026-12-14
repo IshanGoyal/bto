@@ -199,15 +199,26 @@ test('A thumbnail needs the reviewed ID, name and credit and never takes an arbi
     assert.equal(profilePhoto(key, 'Cedar', [work], { [key]: { ...entry, ...change } }), undefined)
 })
 
-test('Profile pictures are stable across sizes and have individual artwork without a photo', () => {
-  const render = (seed: string, src?: string, size?: number) =>
-    renderToStaticMarkup(createElement(ProfilePicture, { seed, src, size }))
-  const art = (seed: string, size?: number) =>
-    render(seed, undefined, size).match(/<svg.*<\/svg>/)?.[0]
-  assert.ok(art('a'))
-  assert.equal(art('a'), art('a', 64))
-  assert.notEqual(art('a'), art('b'))
-  const photo = render('a', '/pfp/0011223344556677.webp')
+test('A missing photo uses a neutral placeholder and a sourced thumbnail loads lazily', () => {
+  const placeholder = renderToStaticMarkup(createElement(ProfilePicture, { size: 64 }))
+  assert.match(placeholder, /Photo unavailable/)
+  assert.doesNotMatch(placeholder, /<img/)
+  const photo = renderToStaticMarkup(
+    createElement(ProfilePicture, { src: '/pfp/0011223344556677.webp' })
+  )
+  assert.doesNotMatch(photo, /Photo unavailable/)
   assert.match(photo, /<img.*loading="lazy"/)
   assert.match(photo, /src="\/pfp\/0011223344556677.webp"/)
+})
+
+test('Photos only composes with company and text filters and preserves unfiltered results', () => {
+  const data = directory(project([person('one', 'Cedar Example'), person('two', 'Maple Example')]))
+  const cedar = data.people.find((p) => p.name === 'Cedar Example')!
+  cedar.photo = { path: '/pfp/0011223344556677.webp', src: work.url }
+  const index = indexDirectory(data)
+  const withPhotos = (q: string) =>
+    searchDirectory(index, q, '', 'Example', '', true).rows.map((r) => r.p.name)
+  assert.deepEqual(withPhotos(''), ['Cedar Example'])
+  assert.deepEqual(withPhotos('Maple'), [])
+  assert.equal(searchDirectory(index, '', '', 'Example').rows.length, 2)
 })

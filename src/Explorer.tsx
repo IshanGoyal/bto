@@ -6,6 +6,7 @@ import {
   BookOpen,
   Boxes,
   Building2,
+  Camera,
   Check,
   ChevronDown,
   ChevronRight,
@@ -278,7 +279,7 @@ function PublicProfile({
           />
         )}
         <div className="ex-identity">
-          <ProfilePicture seed={p.id} src={p.photo?.path} />
+          <ProfilePicture src={p.photo?.path} />
           <div>
             <h2 id="profile-title">{p.name}</h2>
             <p>{[p.role, p.org].filter(Boolean).join(' · ')}</p>
@@ -381,7 +382,7 @@ function PublicProfile({
                 const other = index.byId.get(id)!
                 return (
                   <button key={id} onClick={() => open(id)}>
-                    <ProfilePicture seed={other.id} src={other.photo?.path} />
+                    <ProfilePicture src={other.photo?.path} />
                     {other.name}
                   </button>
                 )
@@ -411,6 +412,7 @@ export function Explorer({ signIn }: { signIn: () => void }) {
   const view = views.find((v) => v === params.get('view')) || 'People'
   const q = params.get('q') || '',
     field = params.get('field') || ''
+  const photos = view === 'People' && params.get('photos') === '1'
   const team = index?.companies.get(params.get('team') || '')
   const group = index?.groups.get(params.get('group') || '')
   const person = index?.byId.get(params.get('id') || '')
@@ -474,9 +476,9 @@ export function Explorer({ signIn }: { signIn: () => void }) {
   const results = useMemo(
     () =>
       view === 'People' && index
-        ? searchDirectory(index, q, field, team?.name, group?.id)
+        ? searchDirectory(index, q, field, team?.name, group?.id, photos)
         : undefined,
-    [index, q, field, team, group, view]
+    [index, q, field, team, group, view, photos]
   )
   const rows = results?.rows || []
   const companies =
@@ -619,7 +621,15 @@ export function Explorer({ signIn }: { signIn: () => void }) {
         </div>
         <div className={'ex-filters' + (competition ? ' ex-has-events' : '')}>
           {competition && <span className="ex-coverage">International medalists · 2008–2018</span>}
-          {q || field || team || group ? (
+          {view === 'People' && (
+            <button
+              aria-pressed={photos}
+              onClick={() => navigate({ photos: photos ? '' : '1' }, 'filter')}
+            >
+              {photos ? <Check /> : <Camera />} Photos only
+            </button>
+          )}
+          {q || field || team || group || photos ? (
             <>
               <button className="ex-clear" onClick={() => go({ view })}>
                 Clear filters <X />
@@ -706,7 +716,7 @@ export function Explorer({ signIn }: { signIn: () => void }) {
                   return (
                     <button key={p.id} className="ex-person" onClick={() => open(p.id)}>
                       <span className="ex-name">
-                        <ProfilePicture seed={p.id} src={p.photo?.path} />
+                        <ProfilePicture src={p.photo?.path} />
                         <span>
                           {p.name}
                           <small>

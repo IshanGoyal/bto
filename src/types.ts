@@ -31,7 +31,6 @@ export interface Person {
   claims: Claim[]
   shaper: string[]
   photo?: ProfilePhoto
-  pictureKey?: string
 }
 export type Row = Omit<Person, 'claims' | 'aliases'> & {
   reason: string
@@ -127,7 +126,7 @@ export type CompanyInfo = Company & {
   multiple: number
   counts: Record<Connection, number>
 }
-export type CompanyPerson = Pick<Person, 'id' | 'name' | 'photo' | 'pictureKey' | 'kind'> & {
+export type CompanyPerson = Pick<Person, 'id' | 'name' | 'photo' | 'kind'> & {
   meeting?: Meeting
   connection: Connection
   evidence: Claim

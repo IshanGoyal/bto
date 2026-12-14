@@ -48,22 +48,8 @@ export async function api<T = any>(path: string, body?: unknown, signal?: AbortS
   if (!r.ok) throw Error(result.error || 'Request failed')
   return result
 }
-export function Avatar({
-  p,
-  size = 36,
-  portrait,
-}: {
-  p: Pick<Row, 'name' | 'photo' | 'pictureKey'> & { id?: string }
-  size?: number
-  portrait?: string
-}) {
-  return (
-    <ProfilePicture
-      seed={p.pictureKey || p.id || p.name}
-      size={size}
-      src={p.photo?.path || portrait}
-    />
-  )
+export function Avatar({ p, size = 36 }: { p: Pick<Row, 'name' | 'photo'>; size?: number }) {
+  return <ProfilePicture size={size} src={p.photo?.path} />
 }
 export function Glyph({ b }: { b: Pick<Branch, 'title' | 'kind'> }) {
   const Icon =

@@ -189,7 +189,14 @@ export function findPeople(index: PublicIndex, q: string, field = '', team = '',
   return searchDirectory(index, q, field, team, group).rows
 }
 
-export function searchDirectory(index: PublicIndex, q: string, field = '', team = '', group = '') {
+export function searchDirectory(
+  index: PublicIndex,
+  q: string,
+  field = '',
+  team = '',
+  group = '',
+  photosOnly = false
+) {
   const competition = olympiadIntent(fold(q))
   const query = competition?.rest ?? fold(q)
   const words = query.split(' ').some((t) => !filler.has(t)) || !competition ? terms(query) : []
@@ -202,6 +209,7 @@ export function searchDirectory(index: PublicIndex, q: string, field = '', team 
       : undefined
   const hits = index.rows.filter(
     (r) =>
+      (!photosOnly || !!r.p.photo) &&
       (!members || members.has(r.p.id)) &&
       (!field || r.p.fields.includes(field)) &&
       matches(r.body, words, r.names)

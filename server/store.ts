@@ -101,7 +101,6 @@ export const toRow = (p: Person): Row => ({
   sectors: p.sectors,
   shaper: p.shaper,
   photo: p.photo,
-  pictureKey: p.pictureKey,
   skills: unique(p.claims.flatMap((c) => c.skills)),
   count: p.claims.length,
   reason: p.claims[0].detail,
@@ -230,8 +229,7 @@ export class Store {
       if (lead.person) lead.person = this.redirects.get(lead.person) || lead.person
     this.people = [...byId.values()]
     for (const p of this.people) {
-      p.pictureKey = publicId(p.id)
-      const picture = profilePhoto(p.pictureKey, p.name, p.claims)
+      const picture = profilePhoto(publicId(p.id), p.name, p.claims)
       if (picture) p.photo = picture
     }
     this.companies = new CompanyIndex(this.catalog.companies || [], this.people)

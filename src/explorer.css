@@ -227,6 +227,7 @@
 .ex-login:hover,
 .ex-related button:hover,
 .ex-icon:hover,
+.ex-filters button[aria-pressed='true'],
 .ex-filters .ex-clear {
   background: #f0f6ff;
   border-color: #ccdcf8;
@@ -628,6 +629,16 @@ dialog.ex-profile {
   .ex-select select {
     padding-right: 18px;
     font-size: 12px;
+  }
+  .ex-filters:has(.ex-share) {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ex-filters:has(.ex-share) button {
+    padding-inline: 8px;
+  }
+  .ex-filters .ex-coverage {
+    width: 100%;
   }
   .ex-filters {
     margin: 9px 0 11px;
