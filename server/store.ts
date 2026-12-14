@@ -1,4 +1,5 @@
 import { addBuilders } from './builders'
+import { addProgram } from './programs'
 import { mergePosts, signalRecords, timeOf, type FeedState } from './signals'
 import { addCompanies, appendCredits, CompanyIndex, norm } from './companies'
 export { norm } from './companies'
@@ -22,6 +23,7 @@ import type {
 import { Vectors, voiceReady } from './models'
 import { search } from './search'
 export type Catalog = {
+  program?: Stats['program']
   feed?: FeedState
   companies?: Company[]
   captured?: string
@@ -44,6 +46,8 @@ export function readCatalog(): Catalog {
   if (process.env.BTO_CLOUD) for (const p of c.people) delete p.photo
   addCompanies(c)
   addBuilders(c.people)
+  if (fs.existsSync('data/programs.json'))
+    c.program = addProgram(c.people, JSON.parse(fs.readFileSync('data/programs.json', 'utf8')))
   c.feed = JSON.parse(fs.readFileSync('data/arfurgrok.json', 'utf8'))
   c.sources.push(
     {
@@ -261,6 +265,7 @@ export class Store {
       if (dirty) this.put('version', version)
     })()
     this.stats = {
+      program: this.catalog.program,
       signals: feed
         ? {
             count: feed.posts.length,

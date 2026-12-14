@@ -14,14 +14,16 @@ import {
   Network,
   ChevronsUpDown,
   FileCheck2,
+  GraduationCap,
 } from 'lucide-react'
-import type { Row, BuilderLink, Saved, Stats, Lead } from './types'
+import type { Row, BuilderLink, Saved, Stats, Lead, ProgramDirectory } from './types'
 import type { Change } from './Panels'
 import { api, Avatar, when } from './shared'
 import './networks.css'
 
 const tabs = {
   all: 'All networks',
+  paradigm: 'Paradigm',
   jmail: 'Jmail',
   macro: 'Macrogrants',
   shared: 'Collaborators',
@@ -33,7 +35,8 @@ export function networkTab() {
   return Object.hasOwn(tabs, hash) ? (hash as NetworkTab) : 'all'
 }
 const details = {
-  all: 'People behind the projects, their collaborators and public recommendations.',
+  all: 'Explore people by fellowship, project credit, collaboration or public recommendation.',
+  paradigm: 'See who identifies as a fellow, or review other accounts from the X list.',
   jmail: 'Creators and contributors credited by Jmail, with each person’s work.',
   macro: 'The director and review board listed by the Macrogrants Foundation.',
   shared: 'People who worked with a Jmail contributor on another named project.',
@@ -41,16 +44,67 @@ const details = {
     'People and sites recommended by Luke Igel. A recommendation alone doesn’t establish collaboration.',
 }
 export function Label({ link }: { link: BuilderLink }) {
-  const Icon = { jmail: Mail, macro: Waves, shared: Network, recommended: BookOpen }[link.key]
+  const Icon = {
+    jmail: Mail,
+    macro: Waves,
+    shared: Network,
+    recommended: BookOpen,
+    paradigm: GraduationCap,
+  }[link.key]
   return (
-    <span className={'work-tag ' + link.key}>
+    <span className={'work-tag ' + link.key + (link.confirmation ? ' reported' : '')}>
       <Icon />
-      {link.key === 'recommended' ? 'Luke’s list' : link.work}
+      {link.key === 'paradigm'
+        ? 'Paradigm · ' + (link.yearUnspecified ? 'Fellow · year unknown' : link.role)
+        : link.key === 'recommended'
+          ? 'Luke’s list'
+          : link.work}
     </span>
   )
 }
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
 const connections = (r: Row) => r.builder!.links
+const programLink = (r: Row) => connections(r).find((l) => l.key === 'paradigm')
+function ProgramSources({ directory }: { directory: ProgramDirectory }) {
+  const [expanded, toggle] = useState(() => window.matchMedia('(min-width: 941px)').matches)
+  return (
+    <aside className="net-rail program-rail">
+      <button className="rail-head" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
+        <GraduationCap /> Other programs <ChevronDown />
+      </button>
+      {expanded && (
+        <>
+          <p className="rail-intro">
+            Open the original X lists. Counts include all accounts and may overlap. These lists
+            haven’t been imported.
+          </p>
+          {directory.related
+            .filter((s) => s.owner)
+            .map((s) => (
+              <a key={s.url} href={s.url} className="source-item" target="_blank" rel="noreferrer">
+                <span>
+                  {s.name}
+                  <small>@{s.owner}</small>
+                </span>
+                <span>{s.count}</span>
+                <ArrowUpRight />
+              </a>
+            ))}
+          <h3>Program websites</h3>
+          <p className="rail-intro">No participant X list found for these programs.</p>
+          {directory.related
+            .filter((s) => !s.owner)
+            .map((s) => (
+              <a key={s.url} href={s.url} className="source-item" target="_blank" rel="noreferrer">
+                <span>{s.name}</span>
+                <ArrowUpRight />
+              </a>
+            ))}
+        </>
+      )}
+    </aside>
+  )
+}
 export function sharedWork(p: Pick<Row, 'builder'>, peer: Row) {
   const work: string[] = []
   for (const link of p.builder?.links || []) {
@@ -105,6 +159,11 @@ export function Networks({
     [savedOnly, restrict] = useState(false),
     [sort, order] = useState('Featured')
   const [expanded, expand] = useState('')
+  const [evidence, filterEvidence] = useState('Self-reported')
+  const program = tab === 'paradigm' ? stats.program : undefined
+  const visibleTabs = (Object.keys(tabs) as NetworkTab[]).filter(
+    (t) => t !== 'paradigm' || stats.program
+  )
   useEffect(() => {
     const ac = new AbortController()
     api<Row[]>('builders', undefined, ac.signal)
@@ -116,6 +175,7 @@ export function Networks({
   }, [stats.version])
   const featured = (r: Row) => {
     const links = connections(r)
+    if (tab === 'paradigm') return programLink(r)?.confirmation ? 0 : 1
     if (tab === 'macro' && links.some((l) => l.role === 'Director')) return -1
     if (links.some((l) => l.role === 'Co-creator')) return 0
     if (belongs(r, 'jmail') && belongs(r, 'macro')) return 1
@@ -124,26 +184,43 @@ export function Networks({
     if (belongs(r, 'shared')) return 4
     return 5
   }
-  const roster = network.filter((p) => belongs(p, tab)).sort((a, b) => featured(a) - featured(b))
+  const group = network.filter((p) => belongs(p, tab))
+  const reported = program ? group.filter((r) => programLink(r)?.confirmation).length : 0
+  const roster = group
+    .filter(
+      (r) =>
+        !program ||
+        evidence === 'All' ||
+        !!programLink(r)?.confirmation === (evidence === 'Self-reported')
+    )
+    .sort((a, b) => featured(a) - featured(b))
   const terms = norm(q).split(/\s+/).filter(Boolean)
   const rows = roster.filter(
     (p) =>
       (!savedOnly || saved.marks[p.id]?.pinned) &&
       terms.every((t) =>
-        norm(
-          [
-            p.name,
-            p.org,
-            p.role,
-            ...(p.builder?.orgAliases || []),
-            p.builder?.site,
-            p.builder?.bio,
-            p.builder?.why,
-            ...connections(p).map((l) =>
-              [l.work, l.role, l.detail, ...(l.components || [])].join(' ')
-            ),
-          ].join(' ')
-        ).includes(t)
+        t.startsWith('@') && programLink(p)
+          ? ('@' + programLink(p)!.handle).toLowerCase().startsWith(t)
+          : norm(
+              [
+                p.name,
+                p.org,
+                p.role,
+                ...(p.builder?.orgAliases || []),
+                p.builder?.site,
+                p.builder?.bio,
+                p.builder?.why,
+                ...connections(p).map((l) =>
+                  [
+                    l.work,
+                    l.role,
+                    l.detail,
+                    l.handle && '@' + l.handle,
+                    ...(l.components || []),
+                  ].join(' ')
+                ),
+              ].join(' ')
+            ).includes(t)
       )
   )
   if (sort === 'Name') rows.sort((a, b) => a.name.localeCompare(b.name))
@@ -152,6 +229,7 @@ export function Networks({
     setQ('')
     expand('')
     restrict(false)
+    filterEvidence('Self-reported')
     switchTo(next)
   }
   const latest = saved.leads
@@ -166,7 +244,9 @@ export function Networks({
             <div className="eyebrow">
               <Network /> People directory
             </div>
-            <h1>Builder networks</h1>
+            <h1 className={program ? 'program-heading' : undefined}>
+              {program?.name || 'Builder networks'}
+            </h1>
             <p>{details[tab]}</p>
           </div>
           <svg aria-hidden="true" className="net-swell" viewBox="0 0 334 90" fill="none">
@@ -197,7 +277,7 @@ export function Networks({
             aria-label="Select network"
             onChange={(e) => chooseNetwork(e.target.value as NetworkTab)}
           >
-            {(Object.keys(tabs) as NetworkTab[]).map((t) => (
+            {visibleTabs.map((t) => (
               <option value={t} key={t}>
                 {tabs[t]} · {network.filter((p) => belongs(p, t)).length}
               </option>
@@ -209,7 +289,7 @@ export function Networks({
           </button>
         </div>
         <div className="tabs net-tabs">
-          {(Object.keys(tabs) as NetworkTab[]).map((t) => (
+          {visibleTabs.map((t) => (
             <button
               key={t}
               aria-pressed={tab === t}
@@ -222,6 +302,39 @@ export function Networks({
         </div>
         <div className="net-grid">
           <div className="net-list">
+            {program && (
+              <div className="program-scope">
+                <p className="rail-intro">
+                  <a href={program.url} target="_blank" rel="noreferrer">
+                    {program.count} on @{program.owner}’s list
+                  </a>
+                  {' · '}
+                  <a href={program.staffSource} target="_blank" rel="noreferrer">
+                    {program.excluded} staff excluded
+                  </a>
+                  {' · '}
+                  <time dateTime={program.captured}>Checked {program.captured}</time>
+                </p>
+                <div className="program-filters" role="group" aria-label="Fellowship evidence">
+                  {Object.entries({
+                    'Self-reported': reported,
+                    'List only': group.length - reported,
+                    All: group.length,
+                  }).map(([label, n]) => (
+                    <button
+                      key={label}
+                      aria-pressed={evidence === label}
+                      onClick={() => {
+                        filterEvidence(label)
+                        expand('')
+                      }}
+                    >
+                      {label} <span>{n}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="net-tools">
               <label className="net-find">
                 <Search />
@@ -229,7 +342,11 @@ export function Networks({
                   aria-label="Filter this network"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Filter by name, employer or work…"
+                  placeholder={
+                    program
+                      ? 'Filter by name, @handle or employer…'
+                      : 'Filter by name, employer or work…'
+                  }
                 />
                 {q && (
                   <button aria-label="Clear network filter" onClick={() => setQ('')}>
@@ -260,7 +377,7 @@ export function Networks({
             </div>
             <p className="list-caption">
               {rows.length === roster.length ? rows.length : rows.length + ' of ' + roster.length}{' '}
-              people <span>Work & connections</span>
+              people <span>{program ? 'Profile & evidence' : 'Work & connections'}</span>
             </p>
             {error ? (
               <p className="blank">Unable to load networks.</p>
@@ -288,6 +405,7 @@ export function Networks({
               const pinned = !!saved.marks[p.id]?.pinned,
                 active = expanded === p.id
               const peers = network.filter((other) => other.id !== p.id && sharedWork(p, other))
+              const fellowship = programLink(p)
               const cross = peers.filter((other) => belongs(other, 'jmail'))
               const desc =
                 tab === 'all' && p.org !== 'Affiliation unlisted'
@@ -327,11 +445,21 @@ export function Networks({
                   <div className="person-copy">
                     <p>{desc}</p>
                     <div className="net-chips">
+                      {fellowship && (
+                        <a
+                          className="program-handle"
+                          href={'https://x.com/' + fellowship.handle}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          @{fellowship.handle}
+                        </a>
+                      )}
                       {links.map((l) => (
                         <a
                           key={l.url}
                           title={l.work + ' · ' + l.role}
-                          href={l.url}
+                          href={l.confirmation || l.url}
                           target="_blank"
                           rel="noreferrer"
                         >
@@ -374,11 +502,12 @@ export function Networks({
                           <button className="text" onClick={() => open(p.id)}>
                             Full profile <ArrowRight />
                           </button>
-                          {p.builder?.site && (
-                            <a target="_blank" rel="noreferrer" href={p.builder.site}>
-                              Personal page <ArrowUpRight />
-                            </a>
-                          )}
+                          {p.builder?.site &&
+                            p.builder.site !== 'https://x.com/' + fellowship?.handle && (
+                              <a target="_blank" rel="noreferrer" href={p.builder.site}>
+                                Personal page <ArrowUpRight />
+                              </a>
+                            )}
                         </div>
                       </div>
                     )}
@@ -387,56 +516,60 @@ export function Networks({
               )
             })}
           </div>
-          <aside className="net-rail">
-            <div className="rail-head">
-              <Radio />
-              <h2>Whispers</h2>
-              <button onClick={signals} aria-label="Open ArfurGrok feed">
-                <ArrowUpRight />
-              </button>
-            </div>
-            <div className="rail-intro">
-              Unverified moves from{' '}
-              <a href="https://x.com/ArfurGrok" target="_blank" rel="noreferrer">
-                @ArfurGrok
-              </a>
-            </div>
-            {latest.map((l) => (
-              <button
-                className="move-item"
-                key={l.id}
-                onClick={() => open(l.person!, [...new Set(latest.map((x) => x.person!))])}
-              >
-                <span className={l.move!.to ? 'moving-in' : 'moving-out'}>
-                  {l.move!.to ? <ArrowDownLeft /> : <ArrowUpRight />}
-                </span>
-                <span>
-                  <b>{l.move!.name}</b>
-                  <MoveLine lead={l} />
-                </span>
-                <time>{when(l.published!).split(',')[0]}</time>
-              </button>
-            ))}
-            <button onClick={signals} className="all-signals">
-              View all {stats.signals?.count} posts <ArrowRight />
-            </button>
-            <div className="rail-note">
-              <FileCheck2 />{' '}
-              <div>
-                <b>How people are connected</b>
-                <p>
-                  Shared work links named collaborators. Recommendations come from Luke Igel’s
-                  public list. Neither establishes personal trust.
-                </p>
-                <a href="https://jmail.world/about#built-by" target="_blank" rel="noreferrer">
-                  Jmail credits <ArrowUpRight />
-                </a>
-                <a href="https://macrogrants.com/#people" target="_blank" rel="noreferrer">
-                  Macrogrants board <ArrowUpRight />
+          {program ? (
+            <ProgramSources directory={program} />
+          ) : (
+            <aside className="net-rail">
+              <div className="rail-head">
+                <Radio />
+                <h2>Whispers</h2>
+                <button onClick={signals} aria-label="Open ArfurGrok feed">
+                  <ArrowUpRight />
+                </button>
+              </div>
+              <div className="rail-intro">
+                Unverified moves from{' '}
+                <a href="https://x.com/ArfurGrok" target="_blank" rel="noreferrer">
+                  @ArfurGrok
                 </a>
               </div>
-            </div>
-          </aside>
+              {latest.map((l) => (
+                <button
+                  className="move-item"
+                  key={l.id}
+                  onClick={() => open(l.person!, [...new Set(latest.map((x) => x.person!))])}
+                >
+                  <span className={l.move!.to ? 'moving-in' : 'moving-out'}>
+                    {l.move!.to ? <ArrowDownLeft /> : <ArrowUpRight />}
+                  </span>
+                  <span>
+                    <b>{l.move!.name}</b>
+                    <MoveLine lead={l} />
+                  </span>
+                  <time>{when(l.published!).split(',')[0]}</time>
+                </button>
+              ))}
+              <button onClick={signals} className="all-signals">
+                View all {stats.signals?.count} posts <ArrowRight />
+              </button>
+              <div className="rail-note">
+                <FileCheck2 />{' '}
+                <div>
+                  <b>How people are connected</b>
+                  <p>
+                    Shared work links named collaborators. Recommendations come from Luke Igel’s
+                    public list. Neither establishes personal trust.
+                  </p>
+                  <a href="https://jmail.world/about#built-by" target="_blank" rel="noreferrer">
+                    Jmail credits <ArrowUpRight />
+                  </a>
+                  <a href="https://macrogrants.com/#people" target="_blank" rel="noreferrer">
+                    Macrogrants board <ArrowUpRight />
+                  </a>
+                </div>
+              </div>
+            </aside>
+          )}
         </div>
       </div>
     </section>

@@ -664,3 +664,146 @@
     width: 29px;
   }
 }
+.program-scope {
+  margin-top: 22px;
+}
+.program-scope .rail-intro {
+  margin-bottom: 14px;
+}
+.program-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: #f1f4f8;
+  border-radius: 8px;
+}
+.program-filters button {
+  gap: 6px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 530;
+  color: #54657c;
+  border-radius: 6px;
+}
+.program-filters button[aria-pressed='true'] {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 3px #14295220;
+}
+.program-filters span {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.work-tag.paradigm {
+  color: #526174;
+  background: #f1f4f8;
+}
+.work-tag.paradigm.reported {
+  color: #12614e;
+  background: #e8f6f0;
+}
+.program-handle {
+  font-size: 12px;
+  padding-right: 4px;
+}
+.net-rail.program-rail {
+  position: static;
+}
+.program-rail button.rail-head {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 610;
+  letter-spacing: -0.03em;
+  width: 100%;
+}
+.program-rail button.rail-head svg:last-child {
+  margin-left: auto;
+}
+.program-rail button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.program-rail h3 {
+  margin: 24px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.source-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #405776;
+  font-size: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.source-item span:first-child {
+  color: var(--ink);
+  margin-right: auto;
+  font-weight: 550;
+  font-size: 13px;
+}
+.source-item span small {
+  display: block;
+  margin-top: 3px;
+  color: #556b83;
+  font-weight: 400;
+  font-size: 11px;
+}
+.source-item:hover,
+.source-item:hover span:first-child {
+  color: var(--blue);
+  text-decoration: none;
+}
+.source-item svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 940px) {
+  .net-rail.program-rail {
+    grid-row: 1;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 0 0 12px;
+    margin: 0 0 -26px;
+  }
+  .program-rail button.rail-head {
+    padding: 13px 0 0;
+    font-size: 13px;
+  }
+  .net-tabs.tabs {
+    overflow-x: auto;
+  }
+}
+@media (max-width: 500px) {
+  .program-filters {
+    display: flex;
+  }
+  .program-filters button {
+    padding: 8px 5px;
+    font-size: 11.5px;
+    gap: 4px;
+    flex: auto;
+    justify-content: center;
+  }
+  .program-scope .rail-intro {
+    font-size: 12px;
+  }
+}
+
+.program-scope time {
+  white-space: nowrap;
+}
+.program-heading {
+  text-wrap: balance;
+}
+@media (min-width: 941px) and (max-width: 1240px) {
+  .net-tabs.tabs {
+    gap: 14px;
+    overflow-x: auto;
+  }
+  .net-tabs.tabs button {
+    font-size: 12px;
+  }
+}

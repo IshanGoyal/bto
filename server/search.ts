@@ -96,11 +96,17 @@ export async function search(
       )
         feedPeople.set(l.person, 'Unverified · ' + l.text)
   }
-  const builderKey = /\bjmail\b/.test(q)
-    ? 'jmail'
-    : /\bmacro ?grants\b/.test(q)
-      ? 'macro'
-      : undefined
+  const program =
+    /\bparadigm\b/.test(q) && /\b(fellows?|fellowship|participants?|list|cohort|2026)\b/.test(q)
+  const fullList = /\blist\b/.test(q)
+  const year = q.match(/\b20\d\d\b/)?.[0]
+  const builderKey = program
+    ? 'paradigm'
+    : /\bjmail\b/.test(q)
+      ? 'jmail'
+      : /\bmacro ?grants\b/.test(q)
+        ? 'macro'
+        : undefined
   const intent = store.companies.intent(fromArfur ? '' : q)
   const groups = intent.names.map((name) => store.companies.groups.get(name)!)
   const org = params.org ? store.companies.matches(params.org) : undefined
@@ -114,12 +120,17 @@ export async function search(
   let normalized = (
     fromArfur
       ? ''
-      : builderKey
+      : program
         ? scoped.replace(
-            /\b(jmail|macro ?grants|contributors?|board|members?|team|everyone|behind|foundation|review)\b/g,
+            /\b(paradigm|fellows?|fellowship|participants?|cohort|list|members?|everyone|2026|x|twitter|self reported)\b/g,
             ' '
           )
-        : scoped
+        : builderKey
+          ? scoped.replace(
+              /\b(jmail|macro ?grants|contributors?|board|members?|team|everyone|behind|foundation|review)\b/g,
+              ' '
+            )
+          : scoped
   )
     .replace(/open source/g, 'opensource')
     .replace(/competitive programming/g, 'competitivecoding')
@@ -149,7 +160,14 @@ export async function search(
     const r = store.rows[i]
     return (
       (!fromArfur || feedPeople.has(r.id)) &&
-      (!builderKey || r.builder?.links.some((l) => l.key === builderKey)) &&
+      (!builderKey ||
+        r.builder?.links.some(
+          (l) =>
+            l.key === builderKey &&
+            (!program ||
+              ((!year || l.work.includes(year)) &&
+                (fullList || (!!l.confirmation && (!year || !l.yearUnspecified)))))
+        )) &&
       (!relation || linked.has(i)) &&
       (!ids || ids.has(r.id)) &&
       (!sector || r.sectors.includes(sector)) &&
@@ -192,12 +210,13 @@ export async function search(
         ? (member.connection === 'Team' ? 4 : member.connection === 'Directory' ? -2 : 0) +
           Math.min(member.sources, 6)
         : 0
+      const link = r.builder?.links.find((l) => l.key === builderKey)
       results.push({
         i,
-        score: +leader * 2 + weight,
+        score: +leader * 2 + weight + (link?.confirmation ? 1 : 0),
         match:
           feedPeople.get(r.id) ||
-          r.builder?.links.find((l) => l.key === builderKey)?.detail ||
+          (program ? link?.role : link?.detail) ||
           linked.get(i) ||
           member?.evidence.detail,
       })
@@ -308,7 +327,16 @@ export async function search(
     terms: fromArfur
       ? ['ArfurGrok · reported']
       : builderKey
-        ? [builderKey === 'jmail' ? 'Jmail' : 'Macrogrants', ...terms]
+        ? [
+            program
+              ? fullList
+                ? 'Paradigm · X list'
+                : 'Paradigm · self-reported'
+              : builderKey === 'jmail'
+                ? 'Jmail'
+                : 'Macrogrants',
+            ...terms,
+          ]
         : relation
           ? [...terms, 'With ' + relation[1]]
           : [...intent.names, ...terms],

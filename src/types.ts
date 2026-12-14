@@ -94,6 +94,7 @@ export type Lead = {
 export type Mark = { pinned?: boolean; watch?: boolean; note?: string; list?: string }
 export type Saved = { marks: Record<string, Mark>; views: Record<string, Filters>; leads: Lead[] }
 export type Stats = {
+  program?: ProgramDirectory
   backup?: string
   signals?: SourcesInfo
   people: number
@@ -164,9 +165,24 @@ export const roleLabel: Record<RoleEvidence, string> = {
   Past: 'Past role',
 }
 export const directRole = (m?: Meeting) => m?.status === 'Company' || m?.status === 'Self'
+export type ProgramSource = {
+  name: string
+  url: string
+  owner?: string
+  count?: number
+}
+export type ProgramDirectory = Required<ProgramSource> & {
+  captured: string
+  excluded: number
+  staffSource: string
+  related: ProgramSource[]
+}
 export type BuilderLink = {
   components?: string[]
-  key: 'macro' | 'jmail' | 'shared' | 'recommended'
+  key: 'macro' | 'jmail' | 'shared' | 'recommended' | 'paradigm'
+  handle?: string
+  confirmation?: string
+  yearUnspecified?: boolean
   work: string
   role: string
   detail: string
