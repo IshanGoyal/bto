@@ -104,6 +104,7 @@ export async function search(
   const intent = store.companies.intent(fromArfur ? '' : q)
   const groups = intent.names.map((name) => store.companies.groups.get(name)!)
   const org = params.org ? store.companies.matches(params.org) : undefined
+  const orgFilter = params.org && norm(params.org)
   const scoped = groups.length
     ? intent.rest.replace(
         /\b(or|team|staff|employees|employee|alumni|company|members|member)\b/g,
@@ -155,7 +156,11 @@ export async function search(
       (!params.only || (sector ? r.shaper.includes(sector) : r.shaper.length > 0)) &&
       (!params.outside || !(sector ? r.shaper.includes(sector) : r.shaper.length)) &&
       (!params.kind || r.kind === params.kind) &&
-      (!params.org || (org ? org.has(r.id) : r.org === params.org)) &&
+      (!orgFilter ||
+        (org
+          ? org.has(r.id)
+          : norm(r.org) === orgFilter ||
+            r.builder?.orgAliases?.some((alias) => norm(alias) === orgFilter))) &&
       (!groups.length ||
         (intent.all
           ? groups.every((group) => group.has(r.id))

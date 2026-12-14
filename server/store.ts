@@ -221,6 +221,7 @@ export class Store {
           [
             p.name,
             p.org,
+            ...(p.builder?.orgAliases || []),
             ...p.aliases,
             ...(p.builder?.links.flatMap((l) => l.components || []) || []),
             p.role,

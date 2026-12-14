@@ -173,6 +173,7 @@ export type BuilderLink = {
   url: string
 }
 export type Builder = {
+  orgAliases?: string[]
   site?: string
   portrait?: string
   why?: string

@@ -133,6 +133,9 @@ export function Networks({
         norm(
           [
             p.name,
+            p.org,
+            p.role,
+            ...(p.builder?.orgAliases || []),
             p.builder?.site,
             p.builder?.bio,
             p.builder?.why,
@@ -226,7 +229,7 @@ export function Networks({
                   aria-label="Filter this network"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Filter by name, work or project…"
+                  placeholder="Filter by name, employer or work…"
                 />
                 {q && (
                   <button aria-label="Clear network filter" onClick={() => setQ('')}>
@@ -287,7 +290,11 @@ export function Networks({
               const peers = network.filter((other) => other.id !== p.id && sharedWork(p, other))
               const cross = peers.filter((other) => belongs(other, 'jmail'))
               const desc =
-                main.key === 'recommended' ? p.builder?.bio || links[0].detail : main.detail
+                tab === 'all' && p.org !== 'Affiliation unlisted'
+                  ? p.reason
+                  : main.key === 'recommended'
+                    ? p.builder?.bio || main.detail
+                    : main.detail
               return (
                 <article className={'person-entry' + (active ? ' expanded' : '')} key={p.id}>
                   <div className="person-body">
@@ -304,8 +311,7 @@ export function Networks({
                       <span>
                         <b>{p.name}</b>
                         <small>
-                          {main.role}
-                          {main.key !== 'recommended' && ' · ' + main.work}
+                          {p.org === 'Affiliation unlisted' ? p.role : p.org + ' · ' + p.role}
                         </small>
                       </span>
                     </button>
@@ -324,7 +330,7 @@ export function Networks({
                       {links.map((l) => (
                         <a
                           key={l.url}
-                          title={'View ' + l.work + ' source'}
+                          title={l.work + ' · ' + l.role}
                           href={l.url}
                           target="_blank"
                           rel="noreferrer"
