@@ -94,22 +94,13 @@
 }
 .ex-tide {
   position: absolute;
-  bottom: 10px;
   right: 0;
+  bottom: 20px;
   width: 42%;
-  height: 125px;
+  height: clamp(80px, 8.5vw, 112px);
+  stroke-width: 1.1;
+  pointer-events: none;
   z-index: -1;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ex-tide {
-    animation: ex-wave 10s ease-in-out infinite alternate;
-    transform-origin: center right;
-  }
-  @keyframes ex-wave {
-    to {
-      transform: translateY(6px) scaleY(0.83);
-    }
-  }
 }
 .ex-intro h1 {
   font-size: clamp(37px, 4.6vw, 58px);
@@ -583,9 +574,14 @@ dialog.ex-profile {
     margin-top: 8px;
   }
   .ex-tide {
-    top: 12px;
-    height: 58px;
-    width: 35%;
+    top: 44px;
+    transform: translateY(-50%);
+    height: min(48px, 11vw);
+    width: 38%;
+    stroke-width: 1;
+  }
+  .ex-tide path:nth-of-type(even) {
+    display: none;
   }
   .ex-box {
     gap: 8px;
@@ -711,7 +707,7 @@ dialog.ex-profile {
     display: none;
   }
   .ex-tide {
-    width: 27%;
+    width: 32%;
   }
   .ex-box input::placeholder {
     font-size: 12px;

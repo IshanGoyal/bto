@@ -51,24 +51,91 @@ function Badge({ name }: { name: string }) {
     </span>
   )
 }
+
+// The crests trace slow ellipses. Each line follows the one above it, with
+// less lift at depth. The first and last frames meet at the same phase.
+function swell(depth: number, phase: number) {
+  const t = phase - depth * 0.7
+  const lift = 1 - 0.48 * depth
+  const level = 48 + 32 * depth
+  const points = [
+    [0, level + 8],
+    [97 + 16 * Math.sin(t), level - (9 + 6 * Math.cos(t)) * lift],
+    [198 + 20 * Math.sin(t - 1.5), level + (15 + 6 * Math.cos(t - 1.5)) * lift],
+    [322 + 26 * Math.sin(t - 3), level - (27 + 8 * Math.cos(t - 3)) * lift],
+    [460, level + 8],
+  ]
+  // Horizontal tangents keep the crests rounded even as their spacing changes.
+  let path = `M0 ${points[0][1]}`
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i]
+    const [prevX, prevY] = points[i - 1]
+    const handle = (x - prevX) * 0.43
+    const curve = [prevX + handle, prevY, x - handle, y, x, y].map((n) => n.toFixed(2))
+    path += ' C' + curve.join(' ')
+  }
+  return path
+}
+
+const swells = Array.from({ length: 9 }, (_, i) => {
+  const depth = i / 8
+  const cycle = Array.from({ length: 32 }, (_, frame) =>
+    swell(depth, (2 * Math.PI * frame) / 32 + 2.3)
+  )
+  return { still: cycle[0], frames: [...cycle, cycle[0]].join(';') }
+})
+
 function Tide() {
+  const ref = useRef<SVGSVGElement>(null)
+  useEffect(() => {
+    const svg = ref.current!
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    // Start the timeline once the SVG has been attached and is in view.
+    svg.pauseAnimations()
+    let visible = false
+    const sync = () => {
+      if (reduced.matches || !visible) svg.pauseAnimations()
+      else svg.unpauseAnimations()
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      sync()
+    })
+    observer.observe(svg)
+    reduced.addEventListener('change', sync)
+    return () => {
+      observer.disconnect()
+      reduced.removeEventListener('change', sync)
+    }
+  }, [])
   return (
-    <svg className="ex-tide" viewBox="0 0 460 124" aria-hidden preserveAspectRatio="none">
+    <svg
+      ref={ref}
+      className="ex-tide"
+      viewBox="0 0 460 112"
+      aria-hidden="true"
+      preserveAspectRatio="none"
+      fill="none"
+    >
       <defs>
         <linearGradient id="tide-color">
           <stop stopColor="#6699ea" stopOpacity="0" />
-          <stop offset=".43" stopColor="#6898fa" />
-          <stop offset="1" stopColor="#144fd1" />
+          <stop offset=".3" stopColor="#6092df" stopOpacity=".68" />
+          <stop offset=".68" stopColor="#215fd7" />
+          <stop offset=".82" stopColor="#3678d9" stopOpacity=".86" />
+          <stop offset="1" stopColor="#6699ea" stopOpacity="0" />
         </linearGradient>
       </defs>
-      {Array.from({ length: 19 }, (_, i) => (
+      {swells.map(({ still, frames }, i) => (
         <path
           key={i}
-          fill="none"
+          d={still}
           stroke="url(#tide-color)"
-          strokeWidth="1.15"
-          d={`M 0 ${48 + i * 2.8} C 115 ${-12 + i * 3} 148 ${145 - i * 4.2} 260 ${69 - i * 0.7} S 370 ${-5 + i * 6.4} 460 ${55 + i * 2.8}`}
-        />
+          strokeOpacity={0.9 - i * 0.076}
+          vectorEffect="non-scaling-stroke"
+        >
+          <animate attributeName="d" values={frames} dur="16s" repeatCount="indefinite" />
+        </path>
       ))}
     </svg>
   )
