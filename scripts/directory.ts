@@ -4,7 +4,11 @@ import { directory } from '../server/directory'
 import { initialState } from '../server/snapshot'
 import type { Person } from '../src/types'
 const fresh = initialState().personal.fresh
-const data = directory(readCatalog(), Array.isArray(fresh) ? (fresh as Person[]) : [])
+const sitesPath = 'data/organization-sites.json'
+const sites: Record<string, string> = fs.existsSync(sitesPath)
+  ? JSON.parse(fs.readFileSync(sitesPath, 'utf8'))
+  : {}
+const data = directory(readCatalog(), Array.isArray(fresh) ? (fresh as Person[]) : [], sites)
 if (!data.people.length || new Set(data.people.map((p) => p.id)).size !== data.people.length)
   throw Error('Invalid public index')
 fs.mkdirSync('.cloud/public', { recursive: true })

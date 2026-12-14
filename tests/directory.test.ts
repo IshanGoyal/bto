@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { directory } from '../server/directory'
 import { addOlympiads, chemistryURL } from '../server/olympiads'
-import { findPeople, indexDirectory, searchDirectory } from '../src/directory'
+import { creditTitleUrl, findPeople, indexDirectory, searchDirectory } from '../src/directory'
 import type { Catalog } from '../server/store'
 import type { Person, Claim } from '../src/types'
 const work: Claim = {
@@ -65,6 +65,28 @@ test('The static directory projects only public evidence and never carries works
   assert.equal(data.people[0].credits.length, 1)
   assert.equal(data.people[0].credits[0].url, work.url)
 })
+test('Company links use reviewed homepages and preserve the original citation', () => {
+  const p = person('example', 'Cedar Example')
+  const url = 'https://investor.example.org/portfolio'
+  const org: Claim = { ...work, kind: 'Organization', title: 'Example', url }
+  p.claims = [org, { ...org, title: 'Example Labs' }, { ...org, title: 'Unknown' }, work]
+  const catalog = project([p])
+  catalog.companies![0].aliases = ['Example Labs']
+  const sites = { Example: 'https://company.example.org/' }
+  const [company, alias, unknown, projectCredit] = directory(catalog, [], sites).people[0].credits
+  assert.equal(creditTitleUrl(company), sites.Example)
+  assert.equal(creditTitleUrl(alias), sites.Example)
+  assert.equal(company.url, url)
+  assert.equal(creditTitleUrl(unknown), undefined)
+  assert.equal(unknown.url, url)
+  assert.equal(creditTitleUrl(projectCredit), work.url)
+  assert.throws(() => directory(catalog, [], { Example: url }), /Invalid homepage/)
+  assert.throws(
+    () => directory(catalog, [], { Example: 'javascript:alert(1)' }),
+    /Invalid homepage/
+  )
+})
+
 test('Visitors can search a source, field, company, misspelled name or shared project', () => {
   const data = directory(project([person('a', 'Cedar Example'), person('b', 'Rye Example')]))
   const index = indexDirectory(data)

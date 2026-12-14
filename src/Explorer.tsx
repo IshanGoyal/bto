@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  creditTitleUrl,
   searchDirectory,
   fold,
   groupKey,
@@ -326,17 +327,29 @@ function PublicProfile({
           .map((c, i) => {
             const Icon = kindIcon[c.kind]
             const group = index.groups.get(groupKey(c))
+            const href = creditTitleUrl(c)
+            const host = new URL(c.url).hostname.replace(/^www\./, '')
+            const detail = [c.role, c.year].filter(Boolean).join(' · ')
             return (
               <div className="ex-source" key={i}>
                 <Icon />
                 <div>
-                  <a href={c.url} target="_blank" rel="noreferrer">
-                    {c.title} <ArrowUpRight />
-                  </a>
+                  {href ? (
+                    <a href={href} target="_blank" rel="noreferrer">
+                      {c.title} <ArrowUpRight />
+                    </a>
+                  ) : (
+                    <span>{c.title}</span>
+                  )}
                   <small>
-                    {[c.role, c.year, new URL(c.url).hostname.replace(/^www\./, '')]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {detail && detail + ' · '}
+                    {href === c.url ? (
+                      host
+                    ) : (
+                      <a href={c.url} target="_blank" rel="noreferrer">
+                        Source on {host} <ArrowUpRight />
+                      </a>
+                    )}
                   </small>
                   {group && (
                     <button onClick={() => go({ group: group.id })}>

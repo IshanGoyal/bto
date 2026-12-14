@@ -4,7 +4,9 @@ export type PublicCredit = {
   kind: 'Organization' | 'Project' | 'Paper' | 'Achievement'
   title: string
   role: string
+  // The citation can be a third party even when the credit names an employer.
   url: string
+  website?: string
   org?: string
   year?: string
 }
@@ -23,6 +25,10 @@ export type Directory = {
   companies: { name: string; sector: string; focus: string; aliases: string[] }[]
   people: PublicPerson[]
   sources: { name: string; url: string }[]
+}
+
+export function creditTitleUrl(credit: PublicCredit) {
+  return credit.kind === 'Organization' ? credit.website : credit.url
 }
 
 export function fold(value: string) {

@@ -57,7 +57,11 @@ function credit(c: Claim): PublicCredit | undefined {
 
 // Build from the checked-in sources and the bundled OpenAlex discoveries only.
 // No runtime workspace, posts, user edits, notes, rankings or conversation prompts.
-export function directory(catalog: Catalog, discoveries: Person[] = []): Directory {
+export function directory(
+  catalog: Catalog,
+  discoveries: Person[] = [],
+  sites: Record<string, string> = {}
+): Directory {
   const byId = new Map<string, Person>()
   const add = (p: Person) => {
     if (p.id.startsWith('reported-')) return
@@ -82,6 +86,14 @@ export function directory(catalog: Catalog, discoveries: Person[] = []): Directo
   }))
   const orgs = new Map<string, string>()
   for (const c of companies) for (const a of [c.name, ...c.aliases]) orgs.set(norm(a), c.name)
+  // Only explicitly listed homepages can be company destinations. Never infer one
+  // from an evidence URL, which may belong to a publisher or investor.
+  const homepages = new Map<string, string>()
+  for (const [name, url] of Object.entries(sites)) {
+    if (!external(url) || new URL(url).origin + '/' !== url)
+      throw Error('Invalid homepage for ' + name)
+    homepages.set(name, url)
+  }
   function company(name: string) {
     const key = norm(name.replace(/ \((United States|United Kingdom)\)$/, ''))
     if (!['luma', 'scale', 'figure', 'modal', 'fair', 'cfs'].includes(key)) return orgs.get(key)
@@ -112,6 +124,7 @@ export function directory(catalog: Catalog, discoveries: Person[] = []): Directo
       const org = c.kind === 'Organization' ? c.title : c.org
       const match = org && company(org)
       if (match) teams.add(match)
+      if (c.kind === 'Organization') c.website = homepages.get(match || c.title)
     }
     const [label, qualifier] = p.org.split(' · ')
     const primary = links.find((c) => c.kind === 'Organization' && norm(c.title) === norm(label))
