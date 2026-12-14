@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bell, ExternalLink, LogOut, RefreshCw, X } from 'lucide-react'
+import { ArrowLeft, Bell, ExternalLink, LockKeyhole, LogOut, RefreshCw } from 'lucide-react'
 import { api } from './shared'
 import { Explorer } from './Explorer'
+import { WaveMark } from './WaveMark'
 
 type Session = { authenticated: boolean; cloud: boolean; google?: string; push?: string }
 export let session: Session = { authenticated: false, cloud: false }
@@ -28,6 +29,7 @@ function GoogleDialog({ dismiss }: { dismiss: () => void }) {
   useEffect(() => {
     const d = modal.current!
     d.showModal()
+    d.querySelector('h2')?.focus({ preventScroll: true })
     return () => d.close()
   }, [])
   useEffect(() => {
@@ -79,34 +81,53 @@ function GoogleDialog({ dismiss }: { dismiss: () => void }) {
     }
   }, [attempt])
   return (
-    <dialog
-      ref={modal}
-      className="explorer-login"
-      onCancel={dismiss}
-      onClick={(e) => {
-        if (e.target === modal.current) dismiss()
-      }}
-      aria-labelledby="owner-title"
-    >
-      <div>
-        <button className="ex-icon" aria-label="Close sign in" onClick={dismiss}>
-          <X />
-        </button>
-        <h2 id="owner-title">Private workspace</h2>
-        <p>Sign in with the owner’s Google account to open saved lists, notes and research.</p>
-        <div ref={slot} />
-        {msg && <p role="status">{msg}</p>}
-        {msg.includes('unavailable') && (
-          <button
-            className="outline"
-            onClick={() => {
-              say('Connecting to Google…')
-              retry((a) => a + 1)
-            }}
-          >
-            Try again
+    <dialog ref={modal} className="explorer-login" onCancel={dismiss} aria-labelledby="owner-title">
+      <div className="welcome">
+        <svg
+          className="welcome-sea"
+          viewBox="0 0 1440 240"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          {Array.from({ length: 26 }, (_, i) => (
+            <path
+              key={i}
+              d={`M -80 ${62 + i * 6.4} C 230 ${-80 + i * 10.2} 415 ${230 - i * 4.5} 732 ${149 + i * 2.1} S 1180 ${-22 + i * 9} 1520 ${74 + i * 3.3}`}
+            />
+          ))}
+        </svg>
+        <header>
+          <button className="brand ex-brand" onClick={dismiss} aria-label="BTO home">
+            <WaveMark />
+            <strong>BTO</strong>
+            <span>Boil the Ocean</span>
           </button>
-        )}
+          <button className="welcome-back" aria-label="Close sign in" onClick={dismiss}>
+            <ArrowLeft /> Back to directory
+          </button>
+        </header>
+        <div className="welcome-content">
+          <div className="welcome-label">
+            <LockKeyhole />
+            Private workspace
+          </div>
+          <h2 id="owner-title" tabIndex={-1}>
+            Welcome back
+          </h2>
+          <div className="welcome-google" ref={slot} />
+          {msg && <p role="status">{msg}</p>}
+          {msg.includes('unavailable') && (
+            <button
+              className="outline"
+              onClick={() => {
+                say('Connecting to Google…')
+                retry((a) => a + 1)
+              }}
+            >
+              Try again
+            </button>
+          )}
+        </div>
       </div>
     </dialog>
   )
@@ -121,7 +142,17 @@ export function Access({ children }: { children: ReactNode }) {
       (!location.hash.startsWith('#explore') && returning())
   )
   const [status, set] = useState(() => (checkOwner ? 'checking' : 'out'))
-  const [login, show] = useState(false)
+  const [login, show] = useState(() => location.hash === '#welcome')
+  function closeLogin() {
+    if (location.hash === '#welcome')
+      history.replaceState(null, '', location.pathname + location.search)
+    show(false)
+  }
+  useEffect(() => {
+    const sync = () => show(location.hash === '#welcome')
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
   useEffect(() => {
     let active = true
     const expired = () => {
@@ -167,7 +198,7 @@ export function Access({ children }: { children: ReactNode }) {
     return (
       <>
         <Explorer signIn={() => show(true)} />
-        {login && <GoogleDialog dismiss={() => show(false)} />}
+        {login && <GoogleDialog dismiss={closeLogin} />}
       </>
     )
   return (
