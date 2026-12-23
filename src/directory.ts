@@ -162,6 +162,7 @@ export function indexDirectory(data: Directory) {
           p.name,
           top,
           p.basis?.summary,
+          p.basis?.contribution?.text,
           p.basis?.alumni?.text,
           p.basis?.alumni?.field,
           ...(p.basis?.sources.flatMap((c) => [c.text, c.url]) || []),

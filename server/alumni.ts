@@ -2,7 +2,9 @@ import type { Claim, Person } from '../src/types'
 import type { Citation } from '../src/founders'
 import type { FounderBasis } from '../src/priority'
 import { executiveRole, publicUrl } from './founders'
-import reviews from './alumni.json'
+import { ledgers } from './review-data'
+import { soleAuthor } from './contributions'
+const reviews = ledgers.alumni
 
 // Match the complete event history. Person pages are reused across years,
 // and some competitions share one result URL for an entire delegation.
@@ -53,7 +55,7 @@ const norm = (s: string) =>
 const publicLink = (url: string) => URL.canParse(url) && publicUrl(new URL(url))
 // These publishers and universities identify a particular public page with a query.
 // Keep the original URL intact without admitting arbitrary query parameters.
-const indexedBiographies = new Set<string>()
+export const indexedBiographies = new Set<string>()
 function history(record: AlumniReview, claims: Claim[]) {
   const medals = claims.filter((c) => c.result)
   if (!medals.length || medals.length !== record.results.length) return false
@@ -164,7 +166,9 @@ export function alumniBasis(
       url: profile,
       text: 'Additional source · ' + new URL(profile).hostname.replace(/^www\./, ''),
     })
+  const solo = kind === 'research' && soleAuthor([first, second])
   return {
+    ...(solo && { contribution: solo }),
     emerging:
       !review.established && role !== 'Founder' && !person.shaper.length && !executiveRole(person),
     execution:

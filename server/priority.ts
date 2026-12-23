@@ -9,11 +9,13 @@ import {
 } from '../src/founders'
 import type { FounderBasis } from '../src/priority'
 import type { Person, Claim } from '../src/types'
+import { withContribution, soleAuthor } from './contributions'
 import { alumniBasis } from './alumni'
 import { verifiedWork, validDate, canonicalWork } from './verified-work'
 import { executiveRole, founderReview } from './founders'
 import { skipOutreach, established, priorFounders, scoringReviews } from './founder-reviews'
-import summaryData from './project-summaries.json'
+import { ledgers } from './review-data'
+const summaryData = ledgers.summaries
 
 // The public demo ships an empty list, which TypeScript would infer as never[].
 const summaries: { name: string; credits: string[]; summary: string }[] = summaryData
@@ -54,6 +56,16 @@ export function priorFounding(p: Person, visible: { claim: Claim }[]) {
 }
 
 export function founderBasis(
+  p: Person,
+  visible: { claim: Claim; index: number }[],
+  r: Readiness,
+  review?: FounderReview
+): FounderBasis | undefined {
+  const base = reviewedBasis(p, visible, r, review)
+  return base && withContribution(p, base)
+}
+
+function reviewedBasis(
   p: Person,
   visible: { claim: Claim; index: number }[],
   r: Readiness,
@@ -248,7 +260,21 @@ export function founderBasis(
     !extraPaper &&
     !ownership &&
     projects.every((c) => technical.has(c.role))
+  const solo =
+    review &&
+    soleAuthor(
+      claims.flatMap((c) =>
+        c.kind === 'Paper' &&
+        c.evidence === 'Reviewed' &&
+        c.source === 'arXiv' &&
+        c.byline &&
+        [ev?.work?.url, ev?.range?.url].includes(c.url)
+          ? [{ ...c, ...c.byline }]
+          : []
+      )
+    )
   return {
+    ...(solo && { contribution: solo }),
     emerging: emerging(),
     execution: released ? 'release' : writing ? 'writing' : project ? 'project' : 'research',
     role,

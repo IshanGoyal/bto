@@ -46,6 +46,9 @@ export function FounderEvidence({
   // announcements and any other supporting sources that only appear here.
   const product = readiness?.product === undefined ? undefined : credits[readiness.product]
   const linked = new Set(credits.map((c) => citationUrl(c.url)))
+  const scope = basis?.contribution
+  if (scope) linked.add(citationUrl(scope.url))
+  if (scope?.identity) linked.add(citationUrl(scope.identity))
   const citations: Citation[] = []
   function add(c?: Citation) {
     if (!c || c.url === founderSource || linked.has(citationUrl(c.url))) return
@@ -76,7 +79,29 @@ export function FounderEvidence({
         </p>
       )}
       {score === 'Unknown' && <p>There isn’t enough verified work to give a score yet.</p>}
-      {summary && !citations.some((c) => c.text === summary) && <p>{summary}</p>}
+      {scope && score !== 'N/A' && (
+        <p className="fp-scope">
+          <a href={scope.url} target="_blank" rel="noreferrer">
+            {scope.published ? scope.text.replace(/\.$/, '') : scope.text}
+            {scope.published && (
+              <time dateTime={scope.published}> · {when(scope.published)}</time>
+            )}{' '}
+            <ArrowUpRight />
+          </a>
+          {scope.identity && (
+            <>
+              {' · '}
+              <a href={scope.identity} target="_blank" rel="noreferrer">
+                Supporting source on {new URL(scope.identity).hostname.replace(/^www\./, '')}{' '}
+                <ArrowUpRight />
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      {summary && summary !== scope?.text && !citations.some((c) => c.text === summary) && (
+        <p>{summary}</p>
+      )}
       {citations.length > 0 && (
         <ul title={basis?.identity}>
           {citations.map((citation) => (

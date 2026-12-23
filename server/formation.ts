@@ -4,11 +4,12 @@ import { dateInLA } from '../src/daily'
 import type { EvidenceLink, Formation, Observation, Signal, Subject } from '../src/formation'
 import type { Person, Saved } from '../src/types'
 import { researchState } from './formation-poll'
-import reviewed from './formation-reviews.json'
+import { ledgers } from './review-data'
 import { publicId, profilePhoto } from './pictures'
 import { profileLinks } from './profile-links'
 import { postUrl } from './signals'
 import type { Store } from './store'
+const reviewed = ledgers.formationReviews
 
 const digest = (v: unknown) =>
   createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 32)

@@ -2,9 +2,10 @@ import type { Coverage, Observation } from '../src/formation'
 import { pollGitHub, type GitHubState } from './formation-github'
 import { pollNews, type NewsState } from './formation-news'
 import { formationAccounts } from './formation-read'
-import seed from './formation-seed.json'
+import { ledgers } from './review-data'
 import { pollYC, type YCState } from './formation-yc'
 import type { Store } from './store'
+const seed = ledgers.formationSeed
 
 export { formationRequest } from './formation-read'
 

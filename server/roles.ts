@@ -2,7 +2,8 @@ import type { Claim, Person } from '../src/types'
 import { publicId } from './pictures'
 import { publicUrl } from './founders'
 import type { Catalog } from './store'
-import ledger from './roles.json'
+import { ledgers } from './review-data'
+const ledger = ledgers.roles
 
 type Work = { title: string; role: string; url: string; year?: string; topics: string[] }
 type RecordEntry = {

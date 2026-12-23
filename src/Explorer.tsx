@@ -36,9 +36,9 @@ import { events, medals, olympiads, olympiadIntent, type OlympiadFilter } from '
 import { ProfilePicture, PhotoCredit } from './ProfilePicture'
 import { CompanyLogo } from './CompanyLogo'
 import { ProfileLinks } from './ProfileLinks'
-import { eligible, readinessAssessment, rankPeople, scoreLabel } from './priority'
+import { readinessAssessment, orderDirectory, peopleSorts, scoreLabel } from './priority'
 import { FounderEvidence } from './FounderEvidence'
-import { evidenceFor, evidenceLabel, facets } from './founders'
+import { evidenceFor } from './founders'
 import { BuilderSpotlight } from './BuilderSpotlight'
 import { dateInLA } from './daily'
 import { publicUpdate, withPublicWork, type PublicUpdate } from './public-work'
@@ -168,17 +168,12 @@ function CompetitionFilters({
   intent,
   results,
   change,
-  ranked,
-  toggleRanked,
 }: {
   intent: NonNullable<ReturnType<typeof olympiadIntent>>
   results: ReturnType<typeof searchDirectory>
   change: (q: string) => void
-  ranked: boolean
-  toggleRanked: () => void
 }) {
   const { filter, rest } = intent
-  const rankedCount = ranked ? 0 : results.rows.filter(({ p }) => eligible(p, 'ranked')).length
   function set(values: Partial<OlympiadFilter>) {
     const { event, year, medal } = { ...filter, ...values }
     change([event || 'Olympiad', medal, year, rest].filter(Boolean).join(' '))
@@ -249,24 +244,12 @@ function CompetitionFilters({
           </p>
         </details>
       </div>
-      <div className="ex-alumni">
-        {ranked ? (
-          <button onClick={toggleRanked}>
-            <ArrowLeft /> Back to directory
-          </button>
-        ) : rankedCount ? (
-          <button onClick={toggleRanked}>
-            View {count(rankedCount)} reviewed <ArrowRight />
-          </button>
-        ) : (
-          <span>No reviewed matches.</span>
-        )}
-      </div>
     </section>
   )
 }
 
 function PublicProfile({
+  owner,
   p,
   rising,
   match,
@@ -275,6 +258,7 @@ function PublicProfile({
   go,
   open,
 }: {
+  owner: boolean
   p: PublicPerson
   rising: boolean
   match?: PublicCredit
@@ -373,13 +357,15 @@ function PublicProfile({
               </button>
             ))}
         </div>
-        <FounderEvidence
-          foundingSource={p.foundingSource}
-          basis={p.basis}
-          credits={p.credits}
-          readiness={p.readiness}
-          review={p.founder}
-        />
+        {owner && (
+          <FounderEvidence
+            foundingSource={p.foundingSource}
+            basis={p.basis}
+            credits={p.credits}
+            readiness={p.readiness}
+            review={p.founder}
+          />
+        )}
         {p.credits.some((c) => c.result) && (
           <>
             <h3>Olympiad medals</h3>
@@ -532,10 +518,9 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
     field = params.get('field') || ''
   const team = index?.companies.get(params.get('team') || '')
   const competition = owner && view === 'People' ? olympiadIntent(fold(q)) : undefined
-  const canRank = owner && view === 'People' && (!params.get('team') || !!competition)
   const sort = params.get('sort')
-  const order = canRank && (sort === 'meet' || sort === 'ranked') ? sort : undefined
-  const readiness = canRank ? facets.find((k) => k === params.get('readiness')) : undefined
+  // Legacy meet/ranked URLs open the full directory in readiness order.
+  const peopleSort = peopleSorts.find(([key]) => key === sort) || peopleSorts[0]
   const group = index?.groups.get(params.get('group') || '')
   const person = index?.byId.get(params.get('id') || '')
   useEffect(() => {
@@ -612,18 +597,19 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
   }, [owner])
   function navigate(
     values: Record<string, string>,
-    mode: 'page' | 'filter' | 'person' | 'close' | 'toggle' = 'page'
+    mode: 'page' | 'sort' | 'filter' | 'person' | 'close' | 'toggle' = 'page'
   ) {
     const next = mode === 'page' ? new URLSearchParams() : new URLSearchParams(params)
     for (const [k, v] of Object.entries(values)) {
       if (v) next.set(k, v)
       else next.delete(k)
     }
+    next.delete('readiness')
     if ('q' in values && values.q !== q) next.delete('literal')
     if (!next.size && mode !== 'page') next.set('view', view)
     if (mode === 'filter' || mode === 'close') history.replaceState(null, '', link(next))
     else history.pushState({ profile: mode === 'person' }, '', link(next))
-    if (mode === 'page' || mode === 'filter') {
+    if (mode === 'page' || mode === 'filter' || mode === 'sort') {
       limit(35)
       if (!('q' in values && document.activeElement === input.current)) page.current?.scrollTo(0, 0)
     }
@@ -634,17 +620,17 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
   const go = (values: Record<string, string>) => navigate(values)
   const literal = params.get('literal') === '1'
   const scope = useMemo<Scope>(
-    () => ({ field, team: team?.name, group: group?.id, readiness, order }),
-    [field, team, group, readiness, order]
+    () => ({ field, team: team?.name, group: group?.id }),
+    [field, team, group]
   )
   const chooseSearch = (values: Record<string, string>) =>
     navigate(values, values.id ? 'person' : 'filter')
   const results = useMemo(
     () =>
       view === 'People' && index
-        ? searchDirectory(index, q, field, team?.name, group?.id, readiness, order, literal)
+        ? searchDirectory(index, q, field, team?.name, group?.id, undefined, undefined, literal)
         : undefined,
-    [index, q, field, team, group, view, readiness, order, literal]
+    [index, q, field, team, group, view, literal]
   )
   const resolved =
     results?.resolved ?? (view === 'Companies' && index && !literal ? resolveQuery(index, q) : q)
@@ -663,18 +649,11 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
     [owner, index, date]
   )
   const ranking = useMemo(
-    () => (order && results ? rankPeople(results.rows, date) : undefined),
-    [order, results, date]
+    () => (owner && results ? orderDirectory(results.rows, date, peopleSort[0]) : undefined),
+    [owner, results, date, peopleSort]
   )
-  const rows = useMemo(() => {
-    if (ranking) return ranking.rows
-    const hits = results?.rows || []
-    if (!reviewed?.today || q || field || team || group || readiness) return hits
-    const first = reviewed.rows.slice(0, reviewed.today)
-    const seen = new Set(first.map((r) => r.p.id))
-    return first.concat(hits.filter((r) => !seen.has(r.p.id)))
-  }, [results, reviewed, q, field, team, group, readiness, ranking])
-  const showScore = !!order
+  const rows = ranking?.rows || results?.rows || []
+  const showScore = owner && view === 'People'
   const companies =
     (view === 'Companies' &&
       directory?.companies.filter(
@@ -697,9 +676,8 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
     []
   const size =
     view === 'People' ? rows.length : view === 'Companies' ? companies.length : networks.length
-  const title =
-    team?.name || group?.name || (order === 'meet' ? 'Meet first' : order ? 'All reviewed' : view)
-  const filtered = !!(q || field || team || group || readiness)
+  const title = team?.name || group?.name || view
+  const filtered = !!(q || field || team || group)
   const samples = !owner
     ? view === 'Companies'
       ? ['Anthropic', 'Cursor', 'SpaceX']
@@ -718,11 +696,7 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
           ? 'Directory members'
           : 'Contributors'
       : view === 'People'
-        ? order === 'meet'
-          ? 'Emerging builders and their recent work.'
-          : order
-            ? 'People with reviewed work and sources.'
-            : 'Search by name, company, role or work.'
+        ? 'Search by name, company, role or work.'
         : view === 'Companies'
           ? 'Browse teams, past affiliations and shared work.'
           : 'Browse projects, papers and public lists.'
@@ -744,7 +718,7 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
         {directory && reviewed && reviewed.today > 0 && (
           <BuilderSpotlight
             people={directory.people}
-            meet={() => go({ view: 'People', sort: 'meet' })}
+            meet={() => go({ view: 'People' })}
             key={date}
             reviewed={reviewed}
             date={date}
@@ -779,27 +753,6 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
             )}
           </p>
         </div>
-        {canRank && (
-          <div className="ex-order">
-            <div className="fp-tabs" role="group" aria-label="People order">
-              {(
-                [
-                  ['', 'Directory'],
-                  ['meet', 'Meet first'],
-                  ['ranked', 'All reviewed'],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  aria-pressed={(order || '') === k}
-                  onClick={() => navigate({ sort: k }, 'filter')}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         <SearchMenu
           key={view}
           view={view}
@@ -841,36 +794,56 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
         </SearchMenu>
         <div className={'ex-filters' + (competition ? ' ex-has-events' : '')}>
           {competition && <span className="ex-coverage">International medalists · 2008–2018</span>}
-          {canRank && (
-            <label className={'ex-readiness' + (readiness ? ' selected' : '')}>
-              <span>{readiness ? evidenceLabel[readiness] : 'Evidence'}</span>
-              <ChevronDown />
-              <select
-                aria-label="Evidence"
-                value={readiness || ''}
-                onChange={(e) => navigate({ readiness: e.target.value }, 'filter')}
-              >
-                <option value="">All evidence</option>
-                {facets.map((key) => (
-                  <option key={key} value={key}>
-                    {evidenceLabel[key]} · {count(results?.evidenceCounts.get(key) || 0)}
-                  </option>
+          {showScore && (
+            <>
+              <label className="ex-sort">
+                Sort by <strong>{peopleSort[1]}</strong>
+                <ChevronDown />
+                <select
+                  aria-label="Sort people by"
+                  value={peopleSort[0]}
+                  onChange={(e) =>
+                    navigate({ sort: e.target.value === 'readiness' ? '' : e.target.value }, 'sort')
+                  }
+                >
+                  {peopleSorts.map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!filtered &&
+                samples.slice(0, 3).map((s) => (
+                  <button
+                    key={s}
+                    className="ex-sample"
+                    onClick={() => navigate({ q: s }, 'filter')}
+                  >
+                    {s}
+                  </button>
                 ))}
-              </select>
-            </label>
+            </>
           )}
-          {filtered || order ? (
+          {filtered || showScore ? (
             <>
               {filtered && (
                 <button
                   className="ex-clear"
-                  onClick={() => go(order ? { view, sort: order } : { view })}
+                  onClick={() =>
+                    go(
+                      view === 'People' && peopleSort[0] !== 'readiness'
+                        ? { view, sort: peopleSort[0] }
+                        : { view }
+                    )
+                  }
                 >
                   Clear filters <X />
                 </button>
               )}
               <button
                 className="ex-share"
+                aria-label={copied ? 'Copied' : 'Share view'}
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(location.href)
@@ -926,8 +899,6 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
             intent={competition}
             results={results}
             change={(q) => navigate({ q }, 'filter')}
-            ranked={!!order}
-            toggleRanked={() => navigate({ sort: order ? '' : 'ranked' }, 'filter')}
           />
         )}
         {!index ? (
@@ -948,17 +919,7 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
               {view === 'People' && (
                 <>
                   <span>{competition ? 'Delegation' : 'Affiliation'}</span>
-                  <span>
-                    {competition
-                      ? order
-                        ? 'Later work'
-                        : 'Olympiad medals'
-                      : order
-                        ? queryIntent
-                          ? 'Matching work'
-                          : 'Why meet'
-                        : 'Selected work & sources'}
-                  </span>
+                  <span>{competition ? 'Medals & later work' : 'Selected work & sources'}</span>
                   {showScore && <span>Founder readiness</span>}
                 </>
               )}
@@ -968,14 +929,8 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
                 <SearchAlternatives index={index} q={resolved} scope={scope} go={chooseSearch} />
               ) : (
                 <div className="ex-empty">
-                  {competition && order ? (
-                    <p>No ranked alumni match these filters.</p>
-                  ) : (
-                    <>
-                      <p>No matches in this view.</p>
-                      <button onClick={() => go({ view })}>See all {view.toLowerCase()}</button>
-                    </>
-                  )}
+                  <p>No matches in this view.</p>
+                  <button onClick={() => go({ view })}>See all {view.toLowerCase()}</button>
                 </div>
               ))}
             {view === 'People' && (
@@ -983,7 +938,7 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
                 {rows.slice(0, cap).map(({ p, work: defaultWork, awards }) => {
                   const place = rows.length > 1 ? ranking?.places.get(p.id) : undefined
                   const score = showScore ? readinessAssessment(p, date) : undefined
-                  const facet = readiness || evidenceFor(p)[0]
+                  const facet = evidenceFor(p)[0]
                   const i =
                     facet === 'range' || facet === 'unknown' ? undefined : p.readiness?.[facet]
                   const work =
@@ -999,6 +954,9 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
                     ? sourceRole(work) ||
                       [work.specialty, work.role, work.year].filter(Boolean).join(' · ')
                     : p.role
+                  const contribution = p.basis?.contribution
+                  const year = contribution?.published?.slice(0, 4)
+                  const dated = contribution?.role && year && !contribution.text.includes(year)
                   const award = work.result
                   const Icon = award ? Medal : kindIcon[work.kind]
                   const first =
@@ -1038,11 +996,11 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
                           </small>
                         </span>
                       </span>
-                      <span className={competition && order ? 'ex-org ex-delegation' : 'ex-org'}>
+                      <span className={competition && p.basis ? 'ex-org ex-delegation' : 'ex-org'}>
                         {competition
                           ? award?.team
                           : affiliation || (award ? 'Team · ' + award.team : '—')}
-                        {competition && order && award && (
+                        {competition && p.basis && award && (
                           <small>
                             {award.event} {years} · {award.medal}
                             {more}
@@ -1053,12 +1011,22 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
                             {attribution}
                           </small>
                         )}
-                        {proof && !sameRoleSource(work) && (
-                          <small className="ex-attribution">{sourceName(proof.url)}</small>
-                        )}
+                        {proof &&
+                          (!sameRoleSource(work) || (p.basis && work.kind === 'Organization')) && (
+                            <small className="ex-attribution">{sourceName(proof.url)}</small>
+                          )}
                       </span>
-                      {order && !matched ? (
-                        <span className="ex-why">{p.basis?.summary}</span>
+                      {p.basis && (!matched || work.kind === 'Organization') ? (
+                        <span className="ex-why">
+                          {contribution?.role ? (
+                            <>
+                              {dated ? contribution.text.replace(/\.$/, '') : contribution.text}
+                              {dated && <time dateTime={contribution.published}> · {year}</time>}
+                            </>
+                          ) : (
+                            p.basis.summary
+                          )}
+                        </span>
                       ) : (
                         <span className={matched ? 'ex-work ex-match' : 'ex-work'}>
                           <Icon data-medal={award?.medal} />
@@ -1201,6 +1169,7 @@ export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean
       {content}
       {index && person && (
         <PublicProfile
+          owner={owner}
           p={person}
           rising={view === 'Home' && sort === 'rising'}
           match={queryIntent ? rows.find(({ p }) => p.id === person.id)?.work : undefined}

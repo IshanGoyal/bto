@@ -2,6 +2,8 @@
 
 A single-user research app for finding people through shared projects, evidence and professional networks. The public code uses eight fictional profiles, two sample companies and intentionally inert example links. It omits the live catalog, private research notes, profile matching decisions and account settings.
 
+For isolated, one-way development imports, see [Private data setup](PRIVATE_DATA_SETUP.md). The public demo runs without any private files or credentials.
+
 ## Local demo
 
 Use Node.js 22 and npm on macOS or Linux.

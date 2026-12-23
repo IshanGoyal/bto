@@ -49,6 +49,8 @@ const contributors = new Set([
   'Core contributor',
   'Foundational contributor',
   'Equal contributor',
+  'Implementer',
+  'Research contribution',
 ])
 export const isContributor = (role?: string) => !!role && contributors.has(role)
 
@@ -91,12 +93,18 @@ export function evidenceFor(profile: EvidenceProfile) {
     basis?.execution === 'release'
   )
     found.push('product')
-  if (readiness.lead !== undefined || founder?.evidence.leadership || isOwnershipRole(basis?.role))
+  if (
+    readiness.lead !== undefined ||
+    founder?.evidence.leadership ||
+    isOwnershipRole(basis?.role) ||
+    isOwnershipRole(basis?.contribution?.role)
+  )
     found.push('lead')
   if (founder?.evidence.range || basis?.repeat) found.push('range')
   if (
     readiness.project !== undefined ||
     basis?.execution === 'project' ||
+    basis?.contribution?.project ||
     basis?.execution === 'writing'
   )
     found.push('project')

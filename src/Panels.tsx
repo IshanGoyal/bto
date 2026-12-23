@@ -497,7 +497,7 @@ export function Whispers({
   departures?: boolean
   fromSource: boolean
   stats?: Stats
-  trigger: () => void
+  trigger?: () => void
 }) {
   const clipId = /^#whispers\/(signal-[a-f0-9]{32})$/.exec(location.hash)?.[1]
   const clip = clipId
@@ -560,10 +560,10 @@ export function Whispers({
             <span>Last attempt {sourceTime(feed.checked)}</span>
           )}
           {feed.lastSuccess && <span>Last success {sourceTime(feed.lastSuccess)}</span>}
-          <button className="text" disabled={stats?.refresh?.running} onClick={trigger}>
+          {trigger && (<button className="text" disabled={stats?.refresh?.running} onClick={trigger}>
             <RefreshCw />
             {stats?.refresh?.running ? 'Checking…' : 'Refresh'}
-          </button>
+          </button>)}
           {feed.reported ? (
             <span>
               X showed {feed.reported} posts{feed.reportedAt ? ' on ' + when(feed.reportedAt) : ''}.
@@ -895,7 +895,7 @@ export function Coverage({
 }: {
   stats: Stats
   select: (id: string) => void
-  trigger: () => void
+  trigger?: () => void
   change: Change
 }) {
   const [audit, review] = useState<any>(null)
@@ -910,10 +910,10 @@ export function Coverage({
     <div className="page coverage">
       <div className="page-title">
         <h1>Coverage</h1>
-        <button className="outline" onClick={trigger} disabled={r?.running}>
+        {trigger && (<button className="outline" onClick={trigger} disabled={r?.running}>
           <RefreshCw className={r?.running ? 'spin' : ''} />
           Refresh
-        </button>
+        </button>)}
       </div>
       <p>
         {count(s.people)} people · {count(s.orgs)} organizations · {count(s.works)} works ·{' '}

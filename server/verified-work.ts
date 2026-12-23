@@ -5,7 +5,8 @@ import { publicId } from './pictures'
 import type { PublicPerson, PublicCredit } from '../src/directory'
 import type { FounderBasis } from '../src/priority'
 import { publicUrl } from './founders'
-import ledger from './verified-work.json'
+import { ledgers } from './review-data'
+const ledger = ledgers.verified
 
 type Article = {
   url: string

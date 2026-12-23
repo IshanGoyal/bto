@@ -4,7 +4,7 @@ import { api } from './shared'
 import { Explorer } from './Explorer'
 import { WaveMark } from './WaveMark'
 
-type Session = { authenticated: boolean; cloud: boolean; google?: string; push?: string }
+type Session = { privateDevelopment?: boolean; authenticated: boolean; cloud: boolean; google?: string; push?: string }
 export let session: Session = { authenticated: false, cloud: false }
 const cloud = !!import.meta.env.BTO_PUBLIC
 function remember(value: boolean) {
@@ -170,6 +170,8 @@ export function Access({ children }: { children: ReactNode }) {
         const s = await api<Session>('session')
         if (!active) return
         session = s
+        if (!s.privateDevelopment && 'serviceWorker' in navigator && import.meta.env.PROD)
+          void navigator.serviceWorker.register('/sw.js').catch(() => {})
         if (s.cloud) remember(s.authenticated)
         set(s.authenticated ? 'in' : 'out')
       } catch {
@@ -182,8 +184,6 @@ export function Access({ children }: { children: ReactNode }) {
     window.addEventListener('bto:expired', expired)
     window.addEventListener('storage', storage)
     window.addEventListener('pageshow', restore)
-    if ('serviceWorker' in navigator && import.meta.env.PROD)
-      void navigator.serviceWorker.register('/sw.js').catch(() => {})
     return () => {
       active = false
       window.removeEventListener('bto:expired', expired)

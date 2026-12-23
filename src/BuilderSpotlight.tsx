@@ -128,7 +128,7 @@ export function BuilderSpotlight({
             Daily picks
           </button>
           <button onClick={meet}>
-            Meet first <ArrowRight />
+            All people <ArrowRight />
           </button>
         </div>
         {canRegenerate && (

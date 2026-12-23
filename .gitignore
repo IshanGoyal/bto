@@ -10,6 +10,12 @@ test-results/
 .vercel/
 .cloud/
 
+# Private development archives and grants are stored outside the checkout.
+*.bto
+*.key
+*.grant
+*.sqlite*
+
 *.sqlite*
 *.gz
 *.key

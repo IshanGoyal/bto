@@ -1,8 +1,9 @@
 import type { Claim, Mark, Person, WorkCredit, WorkPath } from '../src/types'
 import type { Store } from './store'
 import { fold } from '../src/investor'
-import practitioners from './practitioners.json'
-import roles from './roles.json'
+import { ledgers } from './review-data'
+const practitioners = ledgers.practitioners
+const roles = ledgers.roles
 
 // A digest can credit unrelated projects on one page. Use the full reviewed
 // ledger so removing a person from a private view cannot change anyone else's

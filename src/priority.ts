@@ -6,7 +6,9 @@ import {
   type EvidenceProfile,
 } from './founders'
 
+export type Contribution = Citation & { role?: string; identity?: string; project?: true }
 export type FounderBasis = {
+  contribution?: Contribution
   emerging: boolean
   identity?: string
   alumni?: { text: string; url: string; year: string; field?: string }
@@ -42,10 +44,16 @@ function assess(basis: FounderBasis, date: string) {
   }
 
   const { execution, role, repeat } = basis
+  const scope = basis.contribution?.role
   const building = execution === 'release' || execution === 'project'
   const criteria = {
-    execution: building ? 1 : 0.5,
-    ownership: isOwnershipRole(role) ? 1 : isContributor(role) ? 0.5 : null,
+    execution: building || basis.contribution?.project ? 1 : 0.5,
+    ownership:
+      isOwnershipRole(role) || isOwnershipRole(scope)
+        ? 1
+        : isContributor(role) || isContributor(scope) || scope === 'Sole author'
+          ? 0.5
+          : null,
     repeat: !repeat ? null : building && repeat === 'independent' ? 1 : 0.5,
     recency: !latest ? null : age <= 365 ? 1 : age <= 730 ? 0.5 : 0,
   } satisfies Record<string, Point>
@@ -94,7 +102,7 @@ export function rankPeople<T extends Candidate>(hits: T[], date: string) {
       founders.push(row)
       return []
     }
-    return [{ row, value: result.value, latest: result.latest }]
+    return [{ row, value: result.value, latest: result.latest, unknown: result.unknown }]
   })
   const places = new Map<string, { rank: number; tied: boolean }>()
   const rows: T[] = []
@@ -102,6 +110,8 @@ export function rankPeople<T extends Candidate>(hits: T[], date: string) {
   scored.sort(
     (a, b) =>
       b.value - a.value ||
+      a.unknown - b.unknown ||
+      Number(b.row.p.basis?.emerging) - Number(a.row.p.basis?.emerging) ||
       b.latest.localeCompare(a.latest) ||
       a.row.p.name.localeCompare(b.row.p.name) ||
       a.row.p.id.localeCompare(b.row.p.id)
@@ -149,4 +159,33 @@ export function rankPeople<T extends Candidate>(hits: T[], date: string) {
   }
   // Retain reviewed founders and their evidence without assigning a place.
   return { rows: rows.concat(founders), places }
+}
+
+export const peopleSorts = [
+  ['readiness', 'Founder readiness'],
+  ['relevance', 'Relevance'],
+  ['name', 'Name (A–Z)'],
+] as const
+
+// Sort only after search and filtering. Leave unranked matches in search
+// order, including founders and people without a scoring basis.
+export function orderDirectory<T extends Candidate>(
+  hits: T[],
+  date: string,
+  sort: (typeof peopleSorts)[number][0] = 'readiness'
+) {
+  if (sort !== 'readiness') {
+    const rows =
+      sort === 'name'
+        ? hits
+            .slice()
+            .sort((a, b) => a.p.name.localeCompare(b.p.name) || a.p.id.localeCompare(b.p.id))
+        : hits
+    return { rows, places: new Map<string, { rank: number; tied: boolean }>() }
+  }
+  const { rows, places } = rankPeople(hits, date)
+  return {
+    rows: rows.filter((r) => places.has(r.p.id)).concat(hits.filter((r) => !places.has(r.p.id))),
+    places,
+  }
 }

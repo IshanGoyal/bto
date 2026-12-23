@@ -1,7 +1,8 @@
 import type { Catalog } from './store'
 import type { Claim, Company } from '../src/types'
 import { publicUrl } from './founders'
-import ledger from './practitioners.json'
+import { ledgers } from './review-data'
+const ledger = ledgers.practitioners
 
 type Credit = {
   specialty?: string

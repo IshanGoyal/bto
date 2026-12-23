@@ -423,6 +423,7 @@ function App() {
     }
   }, [])
   useEffect(() => {
+    if (session.privateDevelopment) return
     const poll = () => {
       if (document.hidden) return
       setDay(dateInLA())
@@ -623,6 +624,7 @@ function App() {
     }
   }
   const trigger = async () => {
+    if (session.privateDevelopment) return
     try {
       setRefresh(true)
       await api('refresh', {})
@@ -754,7 +756,7 @@ function App() {
                     : 'Checked ' + when(stats.refresh.finished)
                 : session.cloud
                   ? 'Cloud workspace'
-                  : 'Local workspace'}
+                  : session.privateDevelopment ? 'Private snapshot' : 'Local workspace'}
           </small>
         </span>
         <ChevronRight />
@@ -1116,7 +1118,7 @@ function App() {
           />
         )}
         {page === 'Coverage' && stats && (
-          <Coverage stats={stats} select={sector} trigger={trigger} change={change} />
+          <Coverage stats={stats} select={sector} trigger={session.privateDevelopment ? undefined : trigger} change={change} />
         )}
         {page === 'Saved' && (
           <Library
@@ -1146,7 +1148,7 @@ function App() {
             departures={departures}
             fromSource={arf}
             stats={stats}
-            trigger={trigger}
+            trigger={session.privateDevelopment ? undefined : trigger}
             change={change}
             saved={saved}
             open={open}
@@ -1263,7 +1265,9 @@ function App() {
               <p>
                 {session.cloud
                   ? 'Your saves, watchlist and notes sync between signed-in devices. Sources refresh daily in the cloud.'
-                  : 'Data is stored on this computer. Open your hosted workspace for cross-device saves.'}
+                  : session.privateDevelopment
+                    ? 'Your notes stay in this private snapshot. Sync and source checks are off.'
+                    : 'Data is stored on this computer. Open your hosted workspace for cross-device saves.'}
               </p>
               <Alerts />
               <SignOut />
