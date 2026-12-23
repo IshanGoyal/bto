@@ -11,6 +11,52 @@ import Database from 'better-sqlite3'
 import { digest, pack, unpack, validate } from './archive.mjs'
 import { checkURL, download } from './transport.mjs'
 import { root } from './safety.mjs'
+import { reconcile } from './workspace.mjs'
+
+test('Reconciliation preserves evidence, earliest sightings and decisions, and refuses ambiguity', () => {
+  const mac = {
+    schema: 1,
+    personal: {
+      marks: { a: { note: 'synthetic' } },
+      fresh: [{ id: 'a', name: 'Example', claims: [{ url: 'https://example.invalid/1' }] }],
+    },
+    events: [
+      { id: 'm', status: 'dismissed', observed: '2026-01-02' },
+      { id: 's', status: 'open', observed: '2026-01-02' },
+    ],
+    merges: [],
+    history: [],
+  }
+  const hosted = structuredClone(mac)
+  hosted.events.shift()
+  hosted.events[0].observed = '2026-01-01'
+  hosted.events.push({ id: 'r', status: 'open', observed: '2026-01-03' })
+  hosted.personal.fresh[0].claims.push({ url: 'https://example.invalid/2' })
+  hosted.personal.fresh.push({ id: 'b', name: 'Sample', claims: [] })
+  hosted.personal.devices = ['excluded']
+  const merged = reconcile(mac, hosted)
+  assert.equal(merged.personal.fresh.length, 2)
+  assert.equal(merged.personal.fresh[0].claims.length, 2)
+  assert.equal(merged.events.length, 3)
+  assert.equal(merged.events[0].status, 'dismissed')
+  assert.equal(merged.events[1].observed, '2026-01-01')
+  assert.equal(merged.personal.devices, undefined)
+  assert.equal(mac.events[1].observed, '2026-01-02')
+  assert.equal(mac.personal.fresh[0].claims.length, 1)
+  for (const change of [
+    (s) => delete s.personal.marks.a,
+    (s) => (s.personal.marks.a.note = 'different'),
+    (s) => (s.events[0].status = 'dismissed'),
+    (s) => (s.personal.fresh[0].name = 'unrelated'),
+    (s) => s.personal.fresh[0].claims.shift(),
+    (s) => s.events.push(s.events[0]),
+    (s) => s.merges.push(['a', 'b', '2026-01-01', 1]),
+  ]) {
+    const bad = structuredClone(hosted)
+    change(bad)
+    assert.throws(() => reconcile(mac, bad))
+  }
+})
 
 const marker = 'fixture-' + randomBytes(16).toString('hex')
 const forbidden = 'excluded-' + randomBytes(16).toString('hex')
@@ -292,6 +338,30 @@ test('Isolated WAL export, authenticated import, edits and rollback', async (t) 
   const comparison = { ...env, BTO_HOSTED_SNAPSHOT_FILE: other }
   assert.equal(invoke(local, comparison, ['status']).hosted.comparison, 'different')
   invoke(local, comparison, flags, false)
+  const mergeFlags = ['export', '--source', 'reconciled', '--reviewed']
+  fail(env, ...mergeFlags)
+  invoke(local, comparison, mergeFlags, false)
+  invoke(local, comparison, [...mergeFlags, '--mac-only'], false)
+  const mergedEvent = { ...event, id: 'second', status: 'dismissed' }
+  fs.writeFileSync(
+    other,
+    gzipSync(
+      JSON.stringify({
+        schema: 1,
+        personal: { marks: { 'demo-0': mark }, views, devices: [forbidden] },
+        events: [mergedEvent],
+        history: [],
+        merges: [],
+      })
+    )
+  )
+  const plan = invoke(local, comparison, ['status', '--source', 'reconciled'])
+  assert.equal(plan.reconciled.events, 2)
+  const combined = invoke(local, comparison, mergeFlags)
+  assert.equal(combined.counts.events, 2)
+  assert.equal(combined.counts.notes, 1)
+  assert.equal(mac('verify', '--version', combined.version).counts.events, 2)
+  assert.equal(mac('status').workspace.events, 1)
   const first = mac(...flags, '--mac-only', '--include-photos')
   assert.equal(first.counts.photos, 1)
   const one = first.version

@@ -30,7 +30,7 @@ function summary({ version, created, schema, counts }) {
 async function run() {
   const [cmd, ...args] = process.argv.slice(2)
   const flags = {
-    status: [],
+    status: ['source'],
     keygen: [],
     export: ['source', 'reviewed', 'mac-only', 'include-photos'],
     verify: ['version', 'imported'],
@@ -48,6 +48,10 @@ async function run() {
   )
   const { values: o } = parseArgs({ args, options: opts, strict: true })
   noAmbientCredentials()
+  if (o.source !== undefined)
+    check(['mac', 'reconciled'].includes(o.source), 'Choose mac or reconciled as the source')
+  const combined = o.source === 'reconciled'
+  check(!(combined && o['mac-only']), 'Cannot combine --mac-only with hosted data')
   if (!['pull', 'upload', 'share'].includes(cmd) || o.mock)
     globalThis.fetch = async () => {
       throw new Refusal('Network disabled')
@@ -57,7 +61,8 @@ async function run() {
       await status(
         process.env.BTO_PRIVATE_HOME && fs.existsSync(process.env.BTO_PRIVATE_HOME)
           ? privatePaths()
-          : null
+          : null,
+        combined
       )
     )
   if (['dev', 'pull'].includes(cmd)) {
@@ -65,10 +70,7 @@ async function run() {
     check(!process.env.BTO_DEV_BLOB_WRITE_TOKEN_FILE, 'Keep upload credentials on the Mac')
   }
   if (cmd === 'export')
-    check(
-      o.source === 'mac' && o.reviewed,
-      'Review free text locally and select --source mac --reviewed'
-    )
+    check(o.source && o.reviewed, 'Review free text locally and specify --source and --reviewed')
   const paths = privatePaths(true)
   const keyFile = separate(process.env.BTO_DATA_KEY_FILE, paths.home, cmd === 'keygen')
   if (cmd === 'keygen') {
@@ -81,6 +83,7 @@ async function run() {
   try {
     if (cmd === 'export') {
       const { files, proof, comparison } = await collect(temp, {
+        combined,
         macOnly: o['mac-only'],
         photos: o['include-photos'],
       })
@@ -92,7 +95,7 @@ async function run() {
         ...summary(manifest),
         bytes: bytes.length,
         hosted: comparison,
-        source: 'Mac only',
+        source: combined ? 'Mac catalog and reconciled workspace' : 'Mac only',
       })
     }
     const id = versionId(o.version)

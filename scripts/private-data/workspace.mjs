@@ -49,9 +49,9 @@ function counts(state) {
     history: state.history.length,
   }
 }
-function hosted(state) {
+function readHosted() {
   const file = process.env.BTO_HOSTED_SNAPSHOT_FILE
-  if (!file) return { comparison: 'unknown' }
+  if (!file) return
   const data = readPrivate(separate(file, process.env.BTO_PRIVATE_HOME || root))
   const other = JSON.parse(gunzipSync(data, { maxOutputLength: 256 * 1024 * 1024 }))
   check(
@@ -59,6 +59,10 @@ function hosted(state) {
       object(other.personal) &&
       ['events', 'history', 'merges'].every((k) => Array.isArray(other[k]))
   )
+  return other
+}
+function hosted(state, other) {
+  if (!other) return { comparison: 'unknown' }
   const differences = allowed.filter(
     (k) => !isDeepStrictEqual(state.personal[k], other.personal[k])
   )
@@ -69,6 +73,74 @@ function hosted(state) {
     differences,
     ...counts(other),
   }
+}
+// No common edit log exists between the two workspaces. A missing note could
+// represent an intentional deletion. Never guess which user decision wins.
+export function reconcile(mac, other) {
+  check(
+    other?.schema === 1 && mac.schema === 1,
+    'Supply a trusted hosted snapshot for reconciliation'
+  )
+  const result = structuredClone(mac)
+  for (const key of ['marks', 'views', 'edits', 'readUpdates']) {
+    const empty = key === 'readUpdates' ? [] : {}
+    check(
+      isDeepStrictEqual(mac.personal[key] ?? empty, other.personal[key] ?? empty),
+      'Personal decisions differ. Reconcile privately before export'
+    )
+  }
+  for (const key of ['history', 'merges'])
+    check(isDeepStrictEqual(mac[key], other[key]), 'Correction or merge history differs')
+  for (const key of ['formation', 'signal-feed']) {
+    const a = mac.personal[key],
+      b = other.personal[key]
+    check(
+      a == null || b == null || isDeepStrictEqual(a, b),
+      'Different feed checkpoints require review'
+    )
+    if (a == null && b != null) result.personal[key] = structuredClone(b)
+  }
+  function keyed(items) {
+    const map = new Map()
+    for (const item of items) {
+      check(
+        typeof item.id === 'string' && item.id && !map.has(item.id),
+        'Missing or duplicate source ID'
+      )
+      map.set(item.id, item)
+    }
+    return map
+  }
+  // Only accept a superset of the cited work for the same person.
+  const fresh = keyed(result.personal.fresh ?? [])
+  for (const [id, remote] of keyed(other.personal.fresh ?? [])) {
+    const prior = fresh.get(id)
+    if (prior) {
+      const { claims: localClaims, ...localPerson } = prior
+      const { claims: remoteClaims, ...remotePerson } = remote
+      check(isDeepStrictEqual(localPerson, remotePerson), 'Discovery profiles disagree')
+      const contains = (whole, part) =>
+        part.every((c) => whole.some((d) => isDeepStrictEqual(c, d)))
+      if (contains(localClaims, remoteClaims)) continue
+      check(contains(remoteClaims, localClaims), 'Discovery evidence differs. Review both sources')
+    }
+    fresh.set(id, structuredClone(remote))
+  }
+  result.personal.fresh = [...fresh.values()]
+  const events = keyed(result.events)
+  for (const [id, event] of keyed(other.events)) {
+    const prior = events.get(id)
+    if (prior) {
+      const { observed: a, ...left } = prior
+      const { observed: b, ...right } = event
+      check(isDeepStrictEqual(left, right), 'Conflicting event or review decision')
+      check(date(a) && date(b), 'Invalid observation date')
+      if (Date.parse(a) <= Date.parse(b)) continue
+    }
+    events.set(id, structuredClone(event))
+  }
+  result.events = [...events.values()]
+  return result
 }
 function indexed(db) {
   return {
@@ -86,7 +158,7 @@ function date(value) {
     ? new Date(value).toISOString()
     : null
 }
-export async function status(paths) {
+export async function status(paths, combined = false) {
   const versions = (dir, regex) =>
     dir
       ? fs
@@ -100,7 +172,10 @@ export async function status(paths) {
     exports: versions(paths?.exports, /^[a-f0-9]{32}\.bto$/),
     imports: versions(paths?.imports, /^[a-f0-9]{32}$/),
   }
-  if (!fs.existsSync(source)) return { ...result, source: 'No local SQLite source' }
+  if (!fs.existsSync(source)) {
+    check(!combined, 'Mac SQLite source missing')
+    return { ...result, source: 'No local SQLite source' }
+  }
   check(fs.lstatSync(source).isFile())
   const db = dbRead(source)
   let state, local
@@ -120,7 +195,6 @@ export async function status(paths) {
         companiesCaptured: date(companies.captured),
         indexed: indexed(db),
         workspace: counts(state),
-        hosted: hosted(state),
         inputs: {
           baseProfiles: size(catalog.people),
           sectors: size(catalog.sectors),
@@ -134,6 +208,13 @@ export async function status(paths) {
     })()
   } finally {
     db.close()
+  }
+  const other = readHosted()
+  local.hosted = hosted(state, other)
+  if (combined) {
+    state = reconcile(state, other)
+    local.source = 'Mac catalog and reconciled workspace'
+    local.reconciled = counts(state)
   }
   const { Store, readCatalog } = await import('../../server/store.ts')
   const { programAccounts } = await import('../../server/accounts.ts')
@@ -231,12 +312,14 @@ async function proof(store, files) {
   }
   return { counts: tallies, relationships: fingerprint([samples, edges]) }
 }
-export async function collect(temp, { macOnly, photos }) {
+export async function collect(temp, { macOnly, photos, combined }) {
   const initial = inputs()
-  const state = await copiedState(temp)
-  const comparison = hosted(state)
+  const mac = await copiedState(temp)
+  const other = readHosted()
+  const comparison = hosted(mac, other)
+  const state = combined ? reconcile(mac, other) : mac
   check(
-    comparison.comparison === 'matches supplied backup' || macOnly,
+    combined || comparison.comparison === 'matches supplied backup' || macOnly,
     'Hosted state unknown or different. Check data:status before explicitly choosing --mac-only'
   )
   cleanFeed(state.personal['signal-feed'])

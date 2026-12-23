@@ -26,23 +26,37 @@ Run in the research workspace. Keep production environment variables, Vercel cre
 
 ```sh
 umask 077
-export BTO_PRIVATE_HOME="$HOME/.bto-private"
-export BTO_DATA_KEY_FILE="$HOME/.bto-secrets/research-01.key"
+export BTO_MAC_ROOT="$HOME"
+if git -C "$HOME" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  export BTO_MAC_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/bto-owner-XXXXXXXX")"
+fi
+export BTO_PRIVATE_HOME="$BTO_MAC_ROOT/.bto-private"
+export BTO_DATA_KEY_FILE="$BTO_MAC_ROOT/.bto-secrets/research-01.key"
 npm run data:status
 ```
 
-Use absolute paths outside any checkout, sync folder or web root. Private directories need mode 0700 and files need 0600 or stricter. The tools create a new home and a separate key directory when needed. Do not put secrets inside the snapshot home.
+Use absolute paths outside any checkout, sync folder or web root. Private directories need mode 0700 and files need 0600 or stricter. Check the chosen path before provisioning any file. If the home directory is tracked by Git, the example uses an ephemeral owner directory. Use an encrypted non-repository volume for durable archives, keep recovery keys elsewhere and never rely on temporary storage for recovery. The tools create a new home and a separate key directory when needed. Do not put secrets inside the snapshot home.
 
 The SQLite source is `.local/bto.sqlite` with its committed WAL. The file-based catalog, company and program inputs, identity decisions, discovery sources, reviewed ledgers, corrections, profile links and supporting evidence contribute to the current index. Status compares the stored counts with a fresh in-memory rebuild. The input sets overlap. Use the verified manifest for the precise version being shared. A refresh timestamp describes source polling and cannot establish when a note was last edited.
 
-The hosted owner workspace stores its own schema-1 state and backups. The CLI has no production read or write path. If the owner already has a recent trusted gzip backup of that state, place it in an owner-only directory outside the checkout and snapshot home. Use it only for local comparison.
+The hosted owner workspace stores its own schema-1 state and backups. The CLI has no production read or write path. If the owner already has a recent trusted gzip backup of that state, place it in an owner-only directory outside the checkout and snapshot home. Use it for local comparison or the explicit reconciliation mode below. The backup itself stays on the Mac.
 
 ```sh
-export BTO_HOSTED_SNAPSHOT_FILE="$HOME/.bto-secrets/owner-comparison.gz"
+export BTO_HOSTED_SNAPSHOT_FILE="$BTO_MAC_ROOT/.bto-secrets/owner-comparison.gz"
 npm run data:status
 ```
 
-Check the backup's acquisition time separately. Comparison reports counts and differing categories without displaying content. A match applies only to the supplied file. If it differs or is unavailable, stop and agree on a source. Reconcile newer notes separately with the owner before continuing if they are required. No merge or replacement of either source occurs. Leave the variable unset if no backup exists.
+Check the backup's acquisition time separately. Comparison reports counts and differing categories without displaying content. A match applies only to the supplied file. If it differs or is unavailable, stop and agree on a source. Resolve personal conflicts privately with the owner before continuing. Both sources remain unchanged. Leave the variable unset if no backup exists.
+
+## Preview a reconciliation
+
+With a recent trusted backup selected, run this in-memory check before choosing a source.
+
+```sh
+npm run data:status -- --source reconciled
+```
+
+The reconciliation uses the Mac catalog and combines discovery and event IDs from both workspaces. Shared profiles must agree on identity and one set of citations must contain the other. Repeated events must agree on the entire record except the observation time, where the first sighting wins. Unique dismissals survive. Different notes, marks, saved views, edits, read receipts, merges, correction histories or conflicting feed checkpoints stop the operation. The preview reports counts only. Review the inputs again if either source changes.
 
 ## Local export
 
@@ -50,12 +64,17 @@ Review the selected notes, saved searches, list names, leads, profile correction
 
 ```sh
 npm run data:keygen
-npm run data:export -- --source mac --reviewed
 ```
 
 The key command refuses to overwrite a key. Before export, save a recovery copy using the owner's encrypted password manager file attachment feature and test restoration to an owner-only file without displaying the contents. Use a fresh key filename for each refresh. Keep a private association between each version and its recovery key. Never include a key in a shell argument or the archive.
 
-By default the export requires a matching comparison. Only after an explicit decision to use the Mac alone despite unknown or different hosted state, use the following export command instead.
+Choose exactly one export mode after reviewing the source. For an approved combined copy, use the same hosted backup as in the preview.
+
+```sh
+npm run data:export -- --source reconciled --reviewed
+```
+
+For matching sources use `npm run data:export -- --source mac --reviewed`. Only after an explicit decision to use the Mac alone despite unknown or different hosted state, use the following export command instead.
 
 ```sh
 npm run data:export -- --source mac --reviewed --mac-only
@@ -84,12 +103,12 @@ Check [current pricing and plan allowances](https://vercel.com/docs/vercel-blob/
 
 ### Mac after approval only
 
-Confirm that the store is private and that only the owner controls its read-write credential. Provision it as an owner-only file through a password manager. Never set the production `BLOB_READ_WRITE_TOKEN` or give a cloud environment any writer token. Test with a synthetic canary in the new store before approving a research version. Confirm the cloud session has no store roles and the grant cannot write, list or delete. Use a disposable canary for any negative authorization checks. Do not attempt mutations against research.
+Confirm that the store is private and that only the owner controls its read-write credential. If a writer project is needed, use a separate owner-only project without a repository or deployments and connect only the development environment. Keep its credentials out of the reader session. Provision it as an owner-only file through a password manager. Never set the production `BLOB_READ_WRITE_TOKEN` or give a cloud environment any writer token. Test with a synthetic canary in the new store before approving a research version. Confirm the cloud session has no store roles and the grant cannot write, list or delete. Use a disposable canary for any negative authorization checks. Do not attempt mutations against research.
 
 ```sh
 export BTO_DEV_STORE_ID='<approved-store-dns-prefix>'
-export BTO_DEV_BLOB_WRITE_TOKEN_FILE="$HOME/.bto-secrets/dev-writer"
-export BTO_PRIVATE_URL_FILE="$HOME/.bto-secrets/$VERSION-01.grant"
+export BTO_DEV_BLOB_WRITE_TOKEN_FILE="$BTO_MAC_ROOT/.bto-secrets/dev-writer"
+export BTO_PRIVATE_URL_FILE="$BTO_MAC_ROOT/.bto-secrets/$VERSION-01.grant"
 npm run data:upload -- --version "$VERSION" --approve "$BTO_DEV_STORE_ID/$VERSION"
 npm run data:share -- --version "$VERSION" --approve "$BTO_DEV_STORE_ID/$VERSION"
 ```
