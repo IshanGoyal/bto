@@ -13,12 +13,14 @@ function remember(value: boolean) {
     else localStorage.removeItem('bto.owner')
   } catch {}
 }
-function returning() {
-  try {
-    return localStorage.getItem('bto.owner') === '1'
-  } catch {
-    return false
-  }
+function afterLogin() {
+  remember(true)
+  const destination = location.hash.startsWith('#explore')
+    ? location.hash
+    : location.hash === '#brief/formation'
+      ? '#brief/formation'
+      : '#brief'
+  location.replace('/?workspace=1' + destination)
 }
 
 function GoogleDialog({ dismiss }: { dismiss: () => void }) {
@@ -43,12 +45,7 @@ function GoogleDialog({ dismiss }: { dismiss: () => void }) {
       say('Signing in…')
       try {
         await api('login', { credential })
-        remember(true)
-        location.replace(
-          location.hash === '#brief/formation'
-            ? '/?workspace=1#brief/formation'
-            : '/?workspace=1#brief'
-        )
+        afterLogin()
       } catch (e) {
         if (active) say((e as Error).message)
       }
@@ -57,12 +54,7 @@ function GoogleDialog({ dismiss }: { dismiss: () => void }) {
       const info = await api<Session>('session')
       if (!active) return
       if (info.authenticated) {
-        remember(true)
-        location.replace(
-          location.hash === '#brief/formation'
-            ? '/?workspace=1#brief/formation'
-            : '/?workspace=1#brief'
-        )
+        afterLogin()
         return
       }
       if (!info.google) return unavailable()
@@ -142,14 +134,10 @@ function GoogleDialog({ dismiss }: { dismiss: () => void }) {
 }
 
 export function Access({ children }: { children: ReactNode }) {
-  // A local hint only avoids a public-page flash. The server always verifies the session.
-  const [checkOwner] = useState(
-    () =>
-      !cloud ||
-      location.search === '?workspace=1' ||
-      (!location.hash.startsWith('#explore') && returning())
-  )
-  const [status, set] = useState(() => (checkOwner ? 'checking' : 'out'))
+  // Direct directory links preserve their filters after owner login. This is
+  // only a view preference. Every protected request verifies the cookie.
+  const [browse] = useState(() => cloud && location.hash.startsWith('#explore'))
+  const [status, set] = useState('checking')
   const [login, show] = useState(
     () => location.hash === '#welcome' || location.hash === '#brief/formation'
   )
@@ -190,7 +178,7 @@ export function Access({ children }: { children: ReactNode }) {
     }
     if (location.search === '?workspace=1')
       history.replaceState(null, '', location.pathname + location.hash)
-    if (checkOwner) void load()
+    void load()
     window.addEventListener('bto:expired', expired)
     window.addEventListener('storage', storage)
     window.addEventListener('pageshow', restore)
@@ -203,11 +191,11 @@ export function Access({ children }: { children: ReactNode }) {
       window.removeEventListener('pageshow', restore)
     }
   }, [])
-  if (status === 'in') return children
-  if (status === 'out')
+  if (status === 'in' && !browse) return children
+  if (status === 'out' || status === 'in')
     return (
       <>
-        <Explorer signIn={() => show(true)} />
+        <Explorer key={status} owner={status === 'in'} signIn={() => show(true)} />
         {login && <GoogleDialog dismiss={closeLogin} />}
       </>
     )
@@ -297,7 +285,7 @@ export function SignOut() {
     <>
       <a className="outline" href="/#explore" target="_blank" rel="noreferrer">
         <ExternalLink />
-        Public directory
+        Full directory
       </a>
       <button
         className="outline"

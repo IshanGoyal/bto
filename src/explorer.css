@@ -85,6 +85,22 @@
 .ex-login svg.lucide {
   width: 15px;
 }
+.ex-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  padding: 9px 12px;
+  background: #f5f9fe;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.ex-preview button {
+  color: var(--blue);
+  font-weight: 500;
+  padding: 3px;
+}
 .ex-page main.ex-width {
   display: block;
   height: auto;

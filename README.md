@@ -19,13 +19,13 @@ Try searching for “TypeScript”, opening a profile, adding a note or switchin
 
 ## Profile pictures
 
-The public directory and signed-in workspace use a shared profile picture component. Profiles with missing or broken images use a neutral placeholder. The profile drawer links to the source of a matched picture. Competition photos can be historical. Review account images for drawings, logos, group shots and ambiguous subjects before inclusion.
+The full directory and workspace use a shared profile picture component. Profiles with missing or broken images use a neutral placeholder. The profile drawer links to the source of a matched picture. Competition photos can be historical. Review account images for drawings, logos, group shots and ambiguous subjects before inclusion.
 
-To add a reviewed picture, use the person's public ID from the built directory as the key in `data/profile-pictures.json`. Each entry includes the exact `name`, one matching public `credit` URL, a public HTTPS source page in `src` and a WebP filename in `file`. Use the first 16 lowercase hexadecimal characters of the thumbnail's SHA-256 digest plus `.webp` and store it in `public/pfp/`. Include `creator` and `license` when the source calls for attribution. Confirm the identity against the linked profile before adding the record. The cloud build copies only thumbnails referenced by the public directory. Both the manifest and the images stay outside the public code repository.
+To add a reviewed picture, use the person's public ID from the built directory as the key in `data/profile-pictures.json`. Each entry includes the exact `name`, one matching public `credit` URL, a public HTTPS source page in `src` and a WebP filename in `file`. Use the first 16 lowercase hexadecimal characters of the thumbnail's SHA-256 digest plus `.webp` and store it in `public/pfp/`. Include `creator` and `license` when the source calls for attribution. Confirm the identity against the linked profile before adding the record. The cloud build packages only reviewed thumbnails in the owner function. Both the manifest and the images stay outside the public code repository.
 
 ## Hosted mode
 
-The hosted app opens directly to a read-only directory. Its static `directory.json` is public and downloadable. Only use source data suitable for publication. `scripts/directory.ts` generates this file from the bundled catalog and OpenAlex snapshot before each cloud build. Private workspace data is excluded.
+The cloud build publishes only the examples in `data/showcase.json` as `/showcase.json`. Visitors can copy every preview field. The preview is independent of the catalog and capped at 24 people across 12 works. The full index lives in the server function under `.cloud/owner/`. The directory, photos, rankings and recent-work feed require a signed owner session and use private, no-store responses. Deploy only with `npm run build:cloud` and the supplied Vercel configuration. Keep build inputs and access to older deployments private.
 
 The private workspace requires a private Blob store, a random signing secret of at least 40 characters in `BTO_SESSION_SECRET` and a separate random `CRON_SECRET`. Keep preview and production storage separate.
 

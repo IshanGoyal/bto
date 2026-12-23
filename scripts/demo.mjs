@@ -77,6 +77,11 @@ const builders = people.map((p) => ({
   ],
 }))
 for (const [k, v] of Object.entries({
+  showcase: companies.map(({ name: team, focus }, i) => ({
+    team, focus, field: 'ai', kind: 'Project',
+    title: people[i].claims[0].title, url: people[i].claims[0].url,
+    members: people.filter(p => p.org === team).map(({ id, name, role }) => ({ id, name, role })),
+  })),
   catalog,
   companies: { companies, people: [], captured: catalog.updated },
   builders,

@@ -37,12 +37,13 @@ function ExploreFields({ index, go }: Required<Pick<SearchProps, 'index' | 'go'>
 }
 
 export function Home({
+  preview,
   index,
   go,
   input,
   status,
   children,
-}: SearchProps & { status: ReactNode; children?: ReactNode }) {
+}: SearchProps & { preview?: boolean; status: ReactNode; children?: ReactNode }) {
   const [query, change] = useState('')
   return (
     <main className="ex-home">
@@ -52,19 +53,34 @@ export function Home({
             Boil the <em>Ocean</em>
           </h1>
           <p>
-            Discover the people behind the companies, research, and projects shaping technology.
+            {preview
+              ? 'Explore a public sample of people and their work. Sign in for the full directory.'
+              : 'Discover the people behind the companies, research, and projects shaping technology.'}
           </p>
           <SearchMenu input={input} go={go} index={index} value={query} change={change} />
           <div className="home-try">
             Try
-            <button onClick={() => go({ team: 'Cursor' })}>Cursor</button>
-            <button className="ex-role-example" onClick={() => go({ q: 'Anthropic engineers' })}>
-              Anthropic engineers
-            </button>
-            <button onClick={() => go({ q: 'AI coding agents' })}>AI coding agents</button>
-            <button onClick={() => go({ q: 'Olympiad' })}>
-              Olympiad<span> medalists</span>
-            </button>
+            {preview ? (
+              <>
+                <button onClick={() => go({ q: 'AlexNet' })}>AlexNet</button>
+                <button onClick={() => go({ q: 'AlphaFold' })}>AlphaFold</button>
+                <button onClick={() => go({ team: 'SpaceX' })}>SpaceX</button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => go({ team: 'Cursor' })}>Cursor</button>
+                <button
+                  className="ex-role-example"
+                  onClick={() => go({ q: 'Anthropic engineers' })}
+                >
+                  Anthropic engineers
+                </button>
+                <button onClick={() => go({ q: 'AI coding agents' })}>AI coding agents</button>
+                <button onClick={() => go({ q: 'Olympiad' })}>
+                  Olympiad<span> medalists</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </section>

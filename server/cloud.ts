@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { readFile } from 'node:fs/promises'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { BlobPreconditionFailedError, get, put } from '@vercel/blob'
 import { sendNotification, type PushSubscription } from 'web-push'
@@ -221,6 +222,8 @@ export function handler(workspace = shared, feed = publicFeed) {
       res.end(JSON.stringify(body))
     }
     res.setHeader('Cache-Control', 'private, no-store')
+    res.setHeader('Vary', 'Cookie')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     const host = req.headers.host || ''
@@ -228,11 +231,6 @@ export function handler(workspace = shared, feed = publicFeed) {
     const route = url.searchParams.get('route') || url.pathname.replace(/^\/api\/v1\//, '')
     const post = req.method === 'POST'
     try {
-      if (route === 'public-work' && req.method === 'GET') {
-        const update = await feed.load()
-        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-if-error=86400')
-        return reply(200, update)
-      }
       if ((route === 'cron' || route === 'public-refresh') && req.method === 'GET') {
         const key = process.env.CRON_SECRET
         if (!key || !same(req.headers.authorization || '', 'Bearer ' + key))
@@ -258,6 +256,23 @@ export function handler(workspace = shared, feed = publicFeed) {
         return reply(200, {})
       }
       if (!signed && !(route === 'login' && post)) return reply(401, { error: 'Sign in to BTO' })
+      // Enforce the owner session even on a direct /api/bto?route=... request.
+      // The login exception above must never authorize any other route.
+      if (route === 'directory' || route === 'public-work' || route === 'photo') {
+        if (post) return reply(405, { error: 'Use GET' })
+        if (route === 'public-work') return reply(200, await feed.load())
+        if (route === 'directory') {
+          const body = await readFile('.cloud/owner/directory.json.gz')
+          res.setHeader('Content-Encoding', 'gzip')
+          return res.end(body)
+        }
+        const file = url.searchParams.get('file') || ''
+        if (!/^[a-f0-9]{16}\.webp$/.test(file)) return reply(404, { error: 'Unknown photo' })
+        const photo = await readFile('.cloud/owner/pfp/' + file).catch(() => undefined)
+        if (!photo) return reply(404, { error: 'Unknown photo' })
+        res.setHeader('Content-Type', 'image/webp')
+        return res.end(photo)
+      }
       let raw = Buffer.alloc(0) as Buffer,
         input: any = {}
       if (post) {

@@ -517,7 +517,7 @@ function PublicProfile({
   )
 }
 
-export function Explorer({ signIn }: { signIn: () => void }) {
+export function Explorer({ signIn, owner }: { signIn: () => void; owner: boolean }) {
   const [params, set] = useState(read)
   const [directory, loaded] = useState<Directory>()
   const [failure, fail] = useState(false)
@@ -531,8 +531,8 @@ export function Explorer({ signIn }: { signIn: () => void }) {
   const q = params.get('q') || '',
     field = params.get('field') || ''
   const team = index?.companies.get(params.get('team') || '')
-  const competition = view === 'People' ? olympiadIntent(fold(q)) : undefined
-  const canRank = view === 'People' && (!params.get('team') || !!competition)
+  const competition = owner && view === 'People' ? olympiadIntent(fold(q)) : undefined
+  const canRank = owner && view === 'People' && (!params.get('team') || !!competition)
   const sort = params.get('sort')
   const order = canRank && (sort === 'meet' || sort === 'ranked') ? sort : undefined
   const readiness = canRank ? facets.find((k) => k === params.get('readiness')) : undefined
@@ -540,13 +540,22 @@ export function Explorer({ signIn }: { signIn: () => void }) {
   const person = index?.byId.get(params.get('id') || '')
   useEffect(() => {
     const controller = new AbortController()
-    const options = { signal: controller.signal, credentials: 'omit' } as const
+    const options = {
+      signal: controller.signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+    } as const
+    function checkSession(response: Response) {
+      if (!controller.signal.aborted && owner && response.status === 401)
+        window.dispatchEvent(new Event('bto:expired'))
+    }
     let base: Directory | undefined
     let latest: PublicUpdate | undefined
-    // A delayed or unavailable feed must never block the static directory.
+    // A delayed feed must never block the owner directory.
     async function refresh() {
       try {
         const response = await fetch('/api/v1/public-work', options)
+        checkSession(response)
         if (!response.ok) return
         const update = publicUpdate(await response.json(), dateInLA())
         if (
@@ -561,10 +570,11 @@ export function Explorer({ signIn }: { signIn: () => void }) {
         // Keep the last successful edition, including on static-only hosts.
       }
     }
-    void refresh()
-    const timer = setInterval(refresh, 3600000)
-    fetch('/directory.json', options)
+    if (owner) void refresh()
+    const timer = owner ? setInterval(refresh, 3600000) : undefined
+    fetch(owner ? '/api/v1/directory' : '/showcase.json', options)
       .then((r) => {
+        checkSession(r)
         if (!r.ok) throw Error()
         return r.json()
       })
@@ -599,7 +609,7 @@ export function Explorer({ signIn }: { signIn: () => void }) {
       removeEventListener('hashchange', onBack)
       removeEventListener('keydown', focus)
     }
-  }, [])
+  }, [owner])
   function navigate(
     values: Record<string, string>,
     mode: 'page' | 'filter' | 'person' | 'close' | 'toggle' = 'page'
@@ -648,7 +658,10 @@ export function Explorer({ signIn }: { signIn: () => void }) {
     [index, competition, resolved, team]
   )
   const date = dateInLA()
-  const reviewed = useMemo(() => index && dailyBuilders(index, date), [index, date])
+  const reviewed = useMemo(
+    () => (owner && index ? dailyBuilders(index, date) : undefined),
+    [owner, index, date]
+  )
   const ranking = useMemo(
     () => (order && results ? rankPeople(results.rows, date) : undefined),
     [order, results, date]
@@ -687,8 +700,11 @@ export function Explorer({ signIn }: { signIn: () => void }) {
   const title =
     team?.name || group?.name || (order === 'meet' ? 'Meet first' : order ? 'All reviewed' : view)
   const filtered = !!(q || field || team || group || readiness)
-  const samples =
-    view === 'People'
+  const samples = !owner
+    ? view === 'Companies'
+      ? ['Anthropic', 'Cursor', 'SpaceX']
+      : ['AlexNet', 'AlphaFold', 'Constitutional AI']
+    : view === 'People'
       ? ['Reinforcement learning', 'Robotics', 'AI coding agents', 'Olympiad', 'Jmail']
       : view === 'Companies'
         ? ['Anthropic', 'Cursor', 'SpaceX', 'Figure']
@@ -724,7 +740,7 @@ export function Explorer({ signIn }: { signIn: () => void }) {
   )
   const content =
     view === 'Home' ? (
-      <Home index={index} go={go} input={input} status={status}>
+      <Home preview={!owner} index={index} go={go} input={input} status={status}>
         {directory && reviewed && reviewed.today > 0 && (
           <BuilderSpotlight
             people={directory.people}
@@ -1166,11 +1182,22 @@ export function Explorer({ signIn }: { signIn: () => void }) {
               </button>
             ))}
           </nav>
-          <button className="ex-login" onClick={signIn}>
-            <UserRound /> Sign in
+          <button
+            className="ex-login"
+            onClick={owner ? () => location.assign('/?workspace=1#brief') : signIn}
+          >
+            <UserRound /> {owner ? 'Workspace' : 'Sign in'}
           </button>
         </div>
       </header>
+      {!owner && (view !== 'Home' || (index && params.has('id') && !person)) && (
+        <div className="ex-preview">
+          {index && params.has('id') && !person
+            ? 'This profile is outside the preview.'
+            : 'Public preview'}
+          <button onClick={signIn}>Sign in for the full directory</button>
+        </div>
+      )}
       {content}
       {index && person && (
         <PublicProfile
