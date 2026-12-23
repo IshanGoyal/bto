@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { readCatalog } from '../server/store'
+import { publicAuthors } from '../server/verified-work'
 import { directory } from '../server/directory'
 import { initialState } from '../server/snapshot'
 import type { Person } from '../src/types'
@@ -19,5 +20,6 @@ fs.mkdirSync(pictureDir, { recursive: true })
 for (const { photo } of data.people) {
   if (photo) fs.copyFileSync('public' + photo.path, '.cloud/public' + photo.path)
 }
+fs.writeFileSync('.cloud/public-authors.json', JSON.stringify(publicAuthors(data.people)))
 fs.writeFileSync('.cloud/public/directory.json', JSON.stringify(data))
 console.log('Public directory', data.people.length, 'people', data.companies.length, 'companies')

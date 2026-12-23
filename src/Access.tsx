@@ -44,7 +44,11 @@ function GoogleDialog({ dismiss }: { dismiss: () => void }) {
       try {
         await api('login', { credential })
         remember(true)
-        location.replace('/?workspace=1#brief')
+        location.replace(
+          location.hash === '#brief/formation'
+            ? '/?workspace=1#brief/formation'
+            : '/?workspace=1#brief'
+        )
       } catch (e) {
         if (active) say((e as Error).message)
       }
@@ -54,7 +58,11 @@ function GoogleDialog({ dismiss }: { dismiss: () => void }) {
       if (!active) return
       if (info.authenticated) {
         remember(true)
-        location.replace('/?workspace=1#brief')
+        location.replace(
+          location.hash === '#brief/formation'
+            ? '/?workspace=1#brief/formation'
+            : '/?workspace=1#brief'
+        )
         return
       }
       if (!info.google) return unavailable()
@@ -142,9 +150,11 @@ export function Access({ children }: { children: ReactNode }) {
       (!location.hash.startsWith('#explore') && returning())
   )
   const [status, set] = useState(() => (checkOwner ? 'checking' : 'out'))
-  const [login, show] = useState(() => location.hash === '#welcome')
+  const [login, show] = useState(
+    () => location.hash === '#welcome' || location.hash === '#brief/formation'
+  )
   function closeLogin() {
-    if (location.hash === '#welcome')
+    if (location.hash === '#welcome' || location.hash === '#brief/formation')
       history.replaceState(null, '', location.pathname + location.search)
     show(false)
   }

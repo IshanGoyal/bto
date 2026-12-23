@@ -171,8 +171,7 @@ small,
 }
 h1,
 h2,
-.brand > span:first-of-type,
-.statement {
+.brand > span:first-of-type {
   font-family: var(--serif);
   font-weight: 500;
   letter-spacing: -0.04em;
@@ -1313,6 +1312,66 @@ dialog.drawer {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.profile-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 380px) {
+  dialog.ex-profile .profile-name h2,
+  .dossier-heading .profile-name h1 {
+    font-size: 7.5vw;
+  }
+}
+.profile-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -2px 0 0 -4px;
+}
+.profile-links a {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: #536b87;
+}
+.profile-links a:hover,
+.profile-links a:focus-visible {
+  color: var(--blue);
+  background: #edf4ff;
+}
+.profile-links a::before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  background-color: currentColor;
+  mask: var(--brand-icon) center / contain no-repeat;
+}
+.profile-links [data-platform='linkedin'] {
+  --brand-icon: url('./art/social/linkedin.svg');
+}
+.profile-links [data-platform='x'] {
+  --brand-icon: url('./art/social/twitter-x.svg');
+}
+.profile-links [data-platform='github'] {
+  --brand-icon: url('./art/social/github.svg');
+}
+.ex-profile .photo-attribution,
+.panel-content .photo-attribution {
+  display: block;
+  margin-top: 22px;
+  color: #596d85;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.photo-attribution a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .panel-content .dossier-heading {
   margin: 15px 0 24px;
   display: flex;
@@ -1324,12 +1383,6 @@ dialog.drawer {
 }
 .dossier-heading p {
   margin-top: 5px;
-}
-.statement {
-  font-size: 23px;
-  letter-spacing: -0.021em;
-  line-height: 1.35;
-  margin: 24px 0 16px;
 }
 .lined {
   font-size: 16px;
@@ -1347,11 +1400,6 @@ dialog.drawer {
 .lined small {
   font: 12px var(--mono);
 }
-.dialog-box .hint {
-  font-size: 12px;
-  margin-bottom: 12px;
-  color: #65778b;
-}
 .claim,
 .source,
 .lead {
@@ -1362,6 +1410,10 @@ dialog.drawer {
   font-weight: 570;
   line-height: 1.45;
   font-size: 15px;
+}
+.claim > b:has(+ a) {
+  display: block;
+  margin-bottom: 10px;
 }
 .claim p {
   margin: 4px 0 10px;
@@ -1692,6 +1744,7 @@ p.byline {
 }
 @media (max-width: 1110px) {
   .sidebar {
+    visibility: hidden;
     position: fixed;
     top: 0;
     left: 0;
@@ -1701,6 +1754,7 @@ p.byline {
     transition: transform 0.2s;
   }
   .sidebar.expanded {
+    visibility: visible;
     transform: none;
   }
   .scrim {

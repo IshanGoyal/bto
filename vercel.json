@@ -7,11 +7,14 @@
   "functions": {
     "api/bto.mjs": {
       "maxDuration": 300,
-      "includeFiles": "{data/*.json,.cloud/worker.mjs,.cloud/models/**,.cloud/vectors/**,node_modules/better-sqlite3/build/Release/*.node,node_modules/usearch/prebuilds/linux-x64/*,node_modules/onnxruntime-node/bin/napi-v3/linux/x64/*}",
+      "includeFiles": "{data/*.json,.cloud/worker.mjs,.cloud/public-authors.json,.cloud/models/**,.cloud/vectors/**,node_modules/better-sqlite3/build/Release/*.node,node_modules/usearch/prebuilds/linux-x64/*,node_modules/onnxruntime-node/bin/napi-v3/linux/x64/*}",
       "excludeFiles": "{.local/**,node_modules/onnxruntime-node/bin/napi-v3/{darwin,win32,linux/arm64}/**,node_modules/onnxruntime-web/dist/*.wasm,node_modules/**/*.map,node_modules/playwright*/**}"
     }
   },
-  "crons": [{"path":"/api/v1/cron","schedule":"17 14 * * *"}],
+  "crons": [
+    {"path":"/api/v1/public-refresh","schedule":"17 12 * * *"},
+    {"path":"/api/v1/cron","schedule":"17 14 * * *"}
+  ],
   "rewrites":[{"source":"/api/v1/:route","destination":"/api/bto?route=:route"}],
   "headers":[{"source":"/(.*)","headers":[{"key":"Referrer-Policy","value":"no-referrer"},{"key":"X-Frame-Options","value":"DENY"},{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Content-Security-Policy","value":"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}]}]
 }

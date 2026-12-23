@@ -1,14 +1,20 @@
+import { addRoleContributors, attachRoleSources, roleEdit } from './roles'
+import { addPractitioners } from './practitioners'
 import { profilePhoto, publicId } from './pictures'
+import { profileLinks } from './profile-links'
 import { reconcileProfiles, type IdentityReview } from './identities'
 import { addOlympiads } from './olympiads'
 import { addBuilders } from './builders'
 import { addProgram } from './programs'
-import { mergePosts, signalRecords, timeOf, type FeedState } from './signals'
+import { workKey } from './connections'
+import { shouldList } from './curation'
+import { indexedPosts, mergePosts, signalRecords, timeOf, type FeedState } from './signals'
 import { addCompanies, appendCredits, CompanyIndex, norm } from './companies'
 export { norm } from './companies'
 import Database from 'better-sqlite3'
 import fs from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
+import { dateInLA } from '../src/daily'
 import type {
   Person,
   Company,
@@ -26,6 +32,7 @@ import type {
 import { Vectors, voiceReady } from './models'
 import { search } from './search'
 export type Catalog = {
+  monitorFormation?: boolean
   identities?: IdentityReview
   program?: Stats['program']
   feed?: FeedState
@@ -49,6 +56,8 @@ export function readCatalog(): Catalog {
   }
   if (process.env.BTO_CLOUD) for (const p of c.people) delete p.photo
   addCompanies(c)
+  addPractitioners(c)
+  addRoleContributors(c)
   addBuilders(c.people)
   if (fs.existsSync('data/identities.json'))
     c.identities = JSON.parse(fs.readFileSync('data/identities.json', 'utf8'))
@@ -56,6 +65,7 @@ export function readCatalog(): Catalog {
     c.program = addProgram(c.people, JSON.parse(fs.readFileSync('data/programs.json', 'utf8')))
   if (fs.existsSync('data/olympiads.json'))
     addOlympiads(c.people, JSON.parse(fs.readFileSync('data/olympiads.json', 'utf8')))
+  c.monitorFormation = true
   c.feed = JSON.parse(fs.readFileSync('data/arfurgrok.json', 'utf8'))
   c.sources.push(
     {
@@ -88,9 +98,50 @@ const link = (s: string) => {
     throw Error('Enter a public http or https link')
   return u.toString()
 }
+const calendarDay = (s: unknown): s is string => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s) || s.startsWith('0000')) return false
+  const d = new Date(s)
+  return Number.isFinite(+d) && d.toISOString().slice(0, 10) === s
+}
+// A different fragment or campaign tag does not make a second source. The
+// reviewer still needs to check what a distinct page actually corroborates.
+function sourceKey(url: URL) {
+  const params = new URLSearchParams(url.search)
+  for (const k of [...params.keys()])
+    if (/^(utm_.*|fbclid|gclid|ref|ref_src|source)$/i.test(k)) params.delete(k)
+  params.sort()
+  return url.host.replace(/^www\./, '') + url.pathname.replace(/\/+$/, '') + '?' + params
+}
+function independentSource(lead: Lead, proof: string) {
+  const url = new URL(proof)
+  if (sourceKey(url) === sourceKey(new URL(lead.url))) return false
+  if (!lead.post) return true
+  const host = url.hostname.replace(/\.$/, '')
+  const path = decodeURIComponent(url.pathname)
+  return !(
+    path.includes('/status/' + lead.post) ||
+    (/(^|\.)(twitter|x)\.com$/i.test(host) && /^\/+arfurgrok(\/|$)/i.test(path)) ||
+    (lead.via && sourceKey(url) === sourceKey(new URL(lead.via)))
+  )
+}
+function validConfirmation(lead: Lead, today: string) {
+  if (!lead.person || lead.notice || !lead.proof || !calendarDay(lead.date) || lead.date > today)
+    return false
+  try {
+    return independentSource(lead, link(lead.proof))
+  } catch {
+    return false
+  }
+}
 const unique = <T>(a: T[]) => [...new Set(a)]
-const branchKey = (c: Claim) =>
-  c.kind === 'Organization' ? 'org:' + norm(c.title) : c.kind + ':' + c.url
+const branchKey = (c: Claim) => (c.kind === 'Organization' ? 'org:' + norm(c.title) : workKey(c))
+// Technical bylines use lowercase tags while older credits use display names.
+// Keep the source as written but present a single skill in the private filter.
+const languageNames = new Map(
+  ['Rust', 'TypeScript', 'JavaScript', 'Python', 'C++', 'Go', 'Java', 'Swift', 'Ruby', 'SQL'].map(
+    (name) => [name.toLowerCase(), name]
+  )
+)
 export const toRow = (p: Person): Row => ({
   builder: p.builder,
   id: p.id,
@@ -101,7 +152,11 @@ export const toRow = (p: Person): Row => ({
   sectors: p.sectors,
   shaper: p.shaper,
   photo: p.photo,
-  skills: unique(p.claims.flatMap((c) => c.skills)),
+  skills: unique(
+    p.claims
+      .flatMap((c) => c.skills)
+      .map((skill) => languageNames.get(skill.toLowerCase()) || skill)
+  ),
   count: p.claims.length,
   reason: p.claims[0].detail,
   latest:
@@ -121,6 +176,7 @@ export class Store {
   redirects = new Map<string, string>()
   ids = new Map<string, number>()
   links = new Map<string, number[]>()
+  private mergedInto = new Map<string, string>()
   stats!: Stats
   companies!: CompanyIndex
   constructor(catalog = readCatalog(), file = '.local/bto.sqlite', defer = false) {
@@ -152,23 +208,151 @@ export class Store {
     const feed = this.catalog.feed
     if (!feed) return
     const persisted = this.get<FeedState>('signal-feed', feed)
-    const seed = feed.posts.map((p) => ({ ...p, observed: p.observed || feed.checked }))
-    return { ...persisted, posts: mergePosts(seed, persisted.posts) }
+    const prior = new Map(persisted.posts.map((p) => [p.id, p]))
+    const newer = Date.parse(persisted.lastSuccess || persisted.checked) > Date.parse(feed.checked)
+    const seed = feed.posts.map((p) => {
+      const checked = p.observed || feed.checked
+      const old = prior.get(p.id)
+      if (!old) return { ...p, observed: checked }
+      const earlier = old.observed || persisted.checked
+      const correction = !p.notice && /correct|retract|withdr/i.test(old.notice || '')
+      return { ...(correction ? old : p), observed: earlier < checked ? earlier : checked }
+    })
+    // Keep reviewed notices and never overwrite the seed with an older move.
+    const reviewed = new Set(seed.filter((p) => p.notice || !newer).map((p) => p.id))
+    const withdrawn = [
+      ...new Map(
+        [...(persisted.withdrawn || []), ...(feed.withdrawn || [])].map((w) => [w.id, w])
+      ).values(),
+    ]
+    const latest =
+      persisted.reported &&
+      (!feed.reported || (persisted.reportedAt || '') > (feed.reportedAt || ''))
+        ? persisted
+        : feed
+    return {
+      ...persisted,
+      withdrawn,
+      reported: latest.reported,
+      reportedAt: latest.reportedAt,
+      posts: indexedPosts(
+        mergePosts(
+          seed,
+          persisted.posts.filter((p) => !reviewed.has(p.id))
+        ),
+        withdrawn
+      ),
+    }
+  }
+  leads(): Lead[] {
+    const rows = this.db.prepare('SELECT value FROM events ORDER BY rowid DESC').all() as {
+      value: string
+    }[]
+    const leads: Lead[] = []
+    const current = new Map(this.signals.map((l) => [l.id, l]))
+    let today: string | undefined
+    for (const row of rows) {
+      const l: Lead = JSON.parse(row.value)
+      // Older snapshots could accept impossible dates or the original URL
+      // with a fragment. Return these to review without rewriting history.
+      if (l.status === 'verified' && !validConfirmation(l, (today ??= dateInLA())))
+        l.status = 'open'
+      if (l.post || l.source === 'ArfurGrok' || /^x-\d{19}/.test(l.id)) {
+        // An event is a decision about a particular edition of a post. Never
+        // replay withdrawn text or transfer verification to a revised claim.
+        const live = current.get(l.id)
+        if (!live || live.text !== l.text || live.move?.handle !== l.move?.handle) continue
+        current.delete(l.id)
+        leads.push({
+          ...live,
+          status: l.status,
+          proof: l.proof,
+          date: l.date,
+          person: l.person || live.person,
+        })
+      } else {
+        // Before tips had a source tag, only manual submissions used UUIDs.
+        if (!l.source && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(l.id))
+          l.source = 'Private'
+        leads.push(l)
+      }
+    }
+    return leads.concat([...current.values()])
+  }
+  // Project active identities without moving private data on a merge. Undo
+  // can expose the original profiles again, including their own decisions.
+  marks(raw = this.get<Saved['marks']>('marks', {})) {
+    if (!this.mergedInto.size) return raw
+    const result = { ...raw }
+    for (const [from, to] of this.mergedInto) {
+      const source = raw[from]
+      if (!source) continue
+      const m = { ...result[to] }
+      if (source.pinned) m.pinned = true
+      if (source.watch) m.watch = true
+      if (source.note && !m.note) m.note = source.note
+      if (source.list && !m.list) m.list = source.list
+      if (source.followUp && (!m.followUp || source.followUp < m.followUp))
+        m.followUp = source.followUp
+      if (source.interestSince && (!m.interestSince || source.interestSince < m.interestSince))
+        m.interestSince = source.interestSince
+      if (m.pinned || m.watch || m.followUp) delete m.passed
+      else if (source.passed) m.passed = true
+      result[to] = m
+      delete result[from]
+    }
+    return result
   }
   saved(): Saved {
-    const leads = (
-      this.db.prepare('SELECT value FROM events ORDER BY rowid DESC').all() as any[]
-    ).map((r) => JSON.parse(r.value))
-    const seen = new Set(leads.map((l) => l.id))
-    leads.push(...this.signals.filter((l) => !seen.has(l.id)))
-    return { marks: this.get('marks', {}), views: this.get('views', {}), leads }
+    // Hide dead profile links in the UI, keeping the ID in storage for undo.
+    const leads = this.leads().map((l) => {
+      if (!l.person || this.ids.has(l.person)) return l
+      return { ...l, person: this.mergedInto.get(l.person) }
+    })
+    return {
+      marks: this.marks(),
+      views: this.get('views', {}),
+      leads,
+      readUpdates: this.get('readUpdates', []),
+    }
+  }
+  // Edits are snapshots. An earlier correction must neither freeze future
+  // publications nor re-import the original citation after a URL change.
+  private editedCopy(edited: Person, fresh?: Person) {
+    const copy = structuredClone(edited)
+    if (!fresh) return copy
+    const papers = edited.claims.filter((c) => c.kind === 'Paper')
+    const titles = new Set(papers.map((c) => norm(c.title)))
+    const keys = new Set(papers.map((c) => workKey(c).toLowerCase()))
+    if (papers.some((c) => c.source === 'Manual correction')) {
+      const history = this.db
+        .prepare('SELECT record FROM history WHERE id=? AND record IS NOT NULL')
+        .all(edited.id) as { record: string }[]
+      for (const row of history) {
+        const previous: Person = JSON.parse(row.record)
+        for (const c of previous.claims)
+          if (c.kind === 'Paper' && titles.has(norm(c.title))) keys.add(workKey(c).toLowerCase())
+      }
+    }
+    for (const c of fresh.claims) {
+      if (c.kind !== 'Paper' || c.source !== 'OpenAlex' || c.evidence !== 'Publication') continue
+      const key = workKey(c).toLowerCase(),
+        title = norm(c.title)
+      if (keys.has(key) || titles.has(title)) continue
+      keys.add(key)
+      titles.add(title)
+      copy.claims.push(c)
+    }
+    if (copy.claims.length > edited.claims.length)
+      copy.sectors = unique([...copy.sectors, ...fresh.sectors])
+    return copy
   }
   rebuild() {
-    const old = this.people.length > 0
-    const previousIds = this.rows.map((p) => p.id)
+    const previous = this.stats
     const { sources, updated, sectors } = this.catalog
     const edits = this.get<Record<string, Person | null>>('edits', {})
     const fresh = this.get<Person[]>('fresh', [])
+    const freshById = new Map(fresh.map((p) => [p.id, p]))
     const byId = new Map<string, Person>()
     const feed = this.feed()
     const records = feed
@@ -179,13 +363,14 @@ export class Store {
       : { leads: [], profiles: [] }
     this.signals = records.leads
     for (const p of [...this.catalog.people, ...fresh, ...records.profiles]) {
-      const q = Object.hasOwn(edits, p.id) ? edits[p.id] : p
-      if (!q) continue
       const current = byId.get(p.id)
-      if (current && q === p) appendCredits(current, p)
-      else byId.set(p.id, structuredClone(q))
+      if (Object.hasOwn(edits, p.id)) {
+        const edit = edits[p.id]
+        if (edit && !current) byId.set(p.id, this.editedCopy(edit, freshById.get(p.id)))
+      } else if (current) appendCredits(current, p)
+      else byId.set(p.id, structuredClone(p))
     }
-    for (const l of this.saved().leads) {
+    for (const l of this.leads()) {
       const p = l.person && byId.get(l.person)
       if (p && l.status === 'verified' && l.proof)
         p.claims.unshift({
@@ -203,6 +388,7 @@ export class Store {
     const merges = this.db
       .prepare('SELECT * FROM merges WHERE active=1 ORDER BY rowid')
       .all() as any[]
+    this.mergedInto.clear()
     for (const m of merges) {
       const p = byId.get(m.target),
         from = byId.get(m.id)
@@ -212,12 +398,16 @@ export class Store {
       p.aliases.push(from.name, from.id)
       p.sectors = unique([...p.sectors, ...from.sectors])
       p.shaper = unique([...p.shaper, ...from.shaper])
+      this.mergedInto.set(m.id, m.target)
       byId.delete(m.id)
     }
     // Existing notes, explicit decisions and manual merges always take priority.
     const protectedIds = new Set([
       ...Object.keys(edits),
       ...Object.keys(this.get('marks', {})),
+      ...Object.values(this.get<Saved['views']>('views', {}))
+        .map((v) => v.focus)
+        .filter(Boolean),
       ...merges.flatMap((m) => [m.id, m.target]),
     ])
     for (const row of this.db.prepare('SELECT value FROM events').all() as { value: string }[]) {
@@ -225,9 +415,15 @@ export class Store {
       if (id) protectedIds.add(id)
     }
     this.redirects = reconcileProfiles(byId, this.catalog.identities, protectedIds)
-    for (const lead of this.signals)
-      if (lead.person) lead.person = this.redirects.get(lead.person) || lead.person
-    this.people = [...byId.values()]
+    attachRoleSources(byId, this.catalog)
+    for (const lead of this.signals) {
+      if (!lead.person) continue
+      lead.person = this.redirects.get(lead.person) || lead.person
+      protectedIds.add(lead.person)
+    }
+    // Keep the unfiltered catalog and discoveries intact. A later independent
+    // contribution can surface the same person, including their earlier work.
+    this.people = [...byId.values()].filter((p) => protectedIds.has(p.id) || shouldList(p))
     for (const p of this.people) {
       const picture = profilePhoto(publicId(p.id), p.name, p.claims)
       if (picture) p.photo = picture
@@ -243,10 +439,13 @@ export class Store {
     const insert = this.db.prepare('INSERT INTO people VALUES(?,?)')
     const edge = this.db.prepare('INSERT INTO edges VALUES(?,?,?,?,?,?,?,?)')
     const fts = this.db.prepare('INSERT INTO lookup(rowid,name,org,body) VALUES(?,?,?,?)')
-    const version = createHash('sha256')
-      .update(JSON.stringify(this.people))
-      .digest('hex')
-      .slice(0, 16)
+    const fingerprint = (people: Person[]) =>
+      createHash('sha256')
+        .update('work-keys-v3')
+        .update(JSON.stringify(people))
+        .digest('hex')
+        .slice(0, 16)
+    const version = fingerprint(this.people)
     const dirty = this.get('version', '') !== version
     this.db.transaction(() => {
       if (dirty) this.db.exec('DELETE FROM people; DELETE FROM edges; DELETE FROM lookup')
@@ -300,8 +499,14 @@ export class Store {
       signals: feed
         ? {
             count: feed.posts.length,
+            reports: this.signals.filter((l) => l.move).length,
+            notices: this.signals.filter((l) => l.notice).length,
             reported: feed.reported,
+            reportedAt: feed.reportedAt,
             checked: feed.checked,
+            lastSuccess:
+              feed.lastSuccess ??
+              (feed.sources?.length || !feed.errors?.length ? feed.checked : undefined),
             errors: feed.errors,
             people: new Set(this.signals.filter((l) => l.move).map((l) => l.person)).size,
             latest: feed.posts.length ? timeOf(feed.posts[0].id) : undefined,
@@ -338,12 +543,19 @@ export class Store {
         }
       }),
     }
-    if (old && this.warming) {
-      // Publish only a complete side index. Preserve the active index during append-only refreshes.
-      const next = new Vectors()
+    if (this.warming) {
+      // A vector hit is a row offset. Reuse it during a rebuild only if the
+      // entire indexed prefix (including its evidence) is still identical.
       const active = this.people
-      if (!previousIds.every((id, i) => id === active[i]?.id)) this.vectors = new Vectors()
+      const reusable =
+        previous?.people &&
+        (previous.version === version ||
+          (previous.people < active.length &&
+            previous.version === fingerprint(active.slice(0, previous.people))))
+      if (!reusable) this.vectors = new Vectors()
+      if (!active.length) return
       this.stats.semantic = this.vectors.enabled
+      const next = new Vectors()
       next
         .build(
           active,
@@ -405,28 +617,109 @@ export class Store {
         people,
       })
     }
-    return { person, branches }
+    return {
+      person,
+      branches,
+      socialLinks: profileLinks(publicId(person.id), person, person.claims, person.photo),
+    }
   }
   event(l: Lead) {
     this.db.prepare('INSERT OR REPLACE INTO events VALUES (?,?)').run(l.id, JSON.stringify(l))
   }
   change(body: any) {
-    const { marks, views, leads } = this.saved(),
-      requested = clean(body.id, 180),
-      id = this.redirects.get(requested) || requested
+    const requested = clean(body.id, 180)
+    const id = this.redirects.get(requested) || requested
     const p = this.people[this.ids.get(id) ?? -1]
     switch (body.action) {
       case 'mark': {
         if (!p) throw Error('Unknown person')
-        const m: Mark = { ...marks[id] }
-        for (const k of ['watch', 'pinned'] as const) if (k in body) m[k] = !!body[k]
-        for (const k of ['note', 'list'] as const)
-          if (k in body) m[k] = clean(body[k], k === 'note' ? 5000 : 80)
-        marks[id] = m
+        const marks = this.get<Saved['marks']>('marks', {})
+        const beforeMergeEdit: Mark = this.marks(marks)[id] || {}
+        const m: Mark = { ...beforeMergeEdit }
+        const interested = m.watch || m.pinned
+        if ('expected' in body) {
+          const before = body.expected
+          if (!before || typeof before !== 'object' || Array.isArray(before))
+            throw Error('Invalid prior values')
+          for (const [key, value] of Object.entries(before)) {
+            if (
+              (key !== 'note' && key !== 'list' && key !== 'followUp') ||
+              typeof value !== 'string'
+            )
+              throw Error('Invalid prior values')
+            if ((m[key] ?? '') !== value) {
+              const conflict = Error('Workspace changed. Review the latest values and retry.')
+              conflict.name = 'MarkPreconditionError'
+              throw conflict
+            }
+          }
+        }
+        const active = () => m.pinned || m.watch || m.followUp
+        if (body.passed && active())
+          throw Error('Clear saved, watched or scheduled status before passing')
+        for (const k of ['watch', 'pinned', 'passed'] as const) {
+          if (!(k in body)) continue
+          if (typeof body[k] !== 'boolean') throw Error('Expected a yes or no decision')
+          m[k] = body[k]
+        }
+        if ('followUp' in body) {
+          if (body.followUp === '') delete m.followUp
+          else if (calendarDay(body.followUp)) m.followUp = body.followUp
+          else throw Error('Choose a valid follow-up date')
+        }
+        if (body.passed && active()) throw Error('Cannot save, watch or schedule and pass together')
+        if (active()) delete m.passed
+        if (!m.watch && !m.pinned) delete m.interestSince
+        else if (!interested) m.interestSince = dateInLA()
+        for (const k of ['note', 'list'] as const) {
+          if (!(k in body)) continue
+          const limit = k === 'note' ? 5000 : 80
+          if (typeof body[k] !== 'string' || body[k].trim().length > limit)
+            throw Error('Enter a ' + k + ' of up to ' + limit + ' characters')
+          m[k] = body[k].trim()
+        }
+        const sources = [...this.mergedInto].filter(([, to]) => to === id).map(([from]) => from)
+        if (!sources.length) marks[id] = m
+        else {
+          // Change only fields the reader acted on. A rescheduled date
+          // follows its owner. Completing it reveals the next due date.
+          const primary = (marks[id] ??= {})
+          const members = [primary, ...sources.map((from) => marks[from]).filter(Boolean)]
+          for (const key of ['note', 'list', 'followUp'] as const) {
+            if (m[key] === beforeMergeEdit[key]) continue
+            const owners = members.filter((x) => x[key] && x[key] === beforeMergeEdit[key])
+            for (const owner of owners.length ? owners : [primary]) {
+              if (m[key]) owner[key] = m[key]
+              else delete owner[key]
+            }
+          }
+          for (const key of ['watch', 'pinned', 'passed'] as const) {
+            if (body[key] && !beforeMergeEdit[key]) primary[key] = true
+            if (
+              body[key] === false ||
+              (key === 'passed' && (body.watch || body.pinned || body.followUp))
+            )
+              for (const member of members) delete member[key]
+          }
+          for (const member of members) {
+            if (!member.pinned && !member.watch) delete member.interestSince
+          }
+          if (!interested && (m.pinned || m.watch)) primary.interestSince = m.interestSince
+        }
         this.put('marks', marks)
         break
       }
+      case 'read': {
+        if (body.id !== id || !/^[a-f0-9]{32}$/.test(id) || typeof body.read !== 'boolean')
+          throw Error('Choose an update and its read status')
+        const receipts = new Set(this.get<string[]>('readUpdates', []))
+        if (body.read) receipts.add(id)
+        else receipts.delete(id)
+        this.put('readUpdates', [...receipts].slice(-2000))
+        break
+      }
       case 'view': {
+        const views = this.get<Saved['views']>('views', {})
         if (!id || Object.hasOwn(Object.prototype, id)) throw Error('Choose a view name')
         if (body.view) views[id] = body.view
         else delete views[id]
@@ -436,40 +729,42 @@ export class Store {
       case 'tip': {
         const text = clean(body.text, 800)
         if (!text) throw Error('Describe the lead')
+        // A saved announcement is a private, dated clipping, never evidence
+        // for a role change. Key it to the signal to make retries idempotent.
+        const clip = typeof body.signalId === 'string' && /^[a-f0-9]{32}$/.test(body.signalId)
         this.event({
-          id: randomUUID(),
+          id: clip ? 'signal-' + body.signalId : randomUUID(),
+          ...(clip && { notice: true }),
+          source: 'Private',
           text,
           url: link(body.url),
           observed: new Date().toISOString(),
-          person: p?.id,
+          person: clip ? undefined : p?.id,
           status: 'open',
         })
         break
       }
       case 'review': {
-        const l = leads.find((l) => l.id === id)
+        const l = this.leads().find((l) => l.id === id)
         if (!l) throw Error('Unknown lead')
         if (body.proof) {
           if (l.notice) throw Error('Source notices cannot confirm a job change')
-          const proof = link(body.proof)
-          if (
-            proof === l.url ||
-            (l.post &&
-              (proof.includes('/status/' + l.post) ||
-                /^https?:\/\/(?:www\.)?(?:twitter|x)\.com\/arfurgrok\//i.test(proof) ||
-                proof === l.via)) ||
-            !this.ids.has(body.person || l.person) ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(body.date)
-          )
-            throw Error('Choose a profile, event date and independent source')
-          Object.assign(l, {
+          const confirmed: Lead = {
+            ...l,
             status: 'verified',
-            proof,
+            proof: link(body.proof),
             person: body.person || l.person,
             date: body.date,
-          })
-        } else l.status = body.reopen ? 'open' : 'dismissed'
-        this.event(l)
+          }
+          // Keep the event tied to its source ID for undo.
+          const person = confirmed.person || ''
+          if (
+            !this.ids.has(this.mergedInto.get(person) || person) ||
+            !validConfirmation(confirmed, dateInLA())
+          )
+            throw Error('Choose a profile, event date and independent source')
+          this.event(confirmed)
+        } else this.event({ ...l, status: body.reopen ? 'open' : 'dismissed' })
         this.rebuild()
         break
       }
@@ -484,6 +779,17 @@ export class Store {
             this.db.prepare('SELECT id FROM merges WHERE active=1 AND target=?').get(id)
           )
             throw Error('Select two distinct profiles')
+          const current = this.marks()
+          for (const key of ['note', 'list'] as const) {
+            const a = current[id]?.[key],
+              b = current[body.target]?.[key]
+            if (a && b && a !== b)
+              throw Error(
+                key === 'note'
+                  ? 'Both profiles have different notes. Combine them on one profile before merging.'
+                  : 'These profiles have different shortlists. Choose one before merging.'
+              )
+          }
           this.db
             .prepare("INSERT OR REPLACE INTO merges VALUES(?,?,datetime('now'),1)")
             .run(id, body.target)
@@ -499,21 +805,38 @@ export class Store {
           delete edits[id]
         } else {
           if (!p) throw Error('Unknown profile')
-          const orig = [...this.catalog.people, ...this.get<Person[]>('fresh', [])].find(
-            (q) => q.id === id
-          )!
-          const copy = structuredClone(edits[id] || orig)
-          this.db
-            .prepare("INSERT OR IGNORE INTO history VALUES(?,datetime('now'),?)")
-            .run(id, JSON.stringify(copy))
+          const seed = this.catalog.people.find((q) => q.id === id)
+          const fresh = this.get<Person[]>('fresh', []).find((q) => q.id === id)
+          const copy = edits[id]
+            ? this.editedCopy(edits[id], fresh)
+            : structuredClone(seed || fresh)
+          if (copy && seed && fresh && !edits[id]) appendCredits(copy, fresh)
+          const prior = JSON.stringify(copy)
           if (body.action === 'remove') edits[id] = null
           else {
+            const selected = p.claims[body.index]
+            if (
+              !copy ||
+              (!seed && !fresh) ||
+              selected?.kind === 'Report' ||
+              selected?.kind === 'Role change'
+            )
+              throw Error('Review reports and confirmations in Whispers')
             const detail = clean(body.detail, 1000)
             if (!detail) throw Error('Supply a corrected fact')
-            const selected = p.claims[body.index]
-            const c = copy.claims.find(
-              (item) => item.url === selected?.url && item.title === selected?.title
+            const raw = copy.claims.find(
+              (item) =>
+                item.kind === selected?.kind &&
+                item.url === selected?.url &&
+                item.title === selected?.title &&
+                (!selected.roleProof || item.role === selected.role) &&
+                (!selected.result ||
+                  (item.date === selected.date &&
+                    item.result?.event === selected.result.event &&
+                    item.result.team === selected.result.team &&
+                    item.result.medal === selected.result.medal))
             )
+            const c = selected && roleEdit(copy, selected, raw)
             if (!c) throw Error('Restore or unmerge this imported record before editing it')
             // A corrected citation invalidates the old recommendation until reviewed.
             for (const [org, m] of Object.entries(copy.meetings || {})) {
@@ -527,6 +850,10 @@ export class Store {
             })
             edits[id] = copy
           }
+          if (prior)
+            this.db
+              .prepare("INSERT OR IGNORE INTO history VALUES(?,datetime('now'),?)")
+              .run(id, prior)
         }
         this.put('edits', edits)
         this.rebuild()

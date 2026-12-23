@@ -1,0 +1,97 @@
+import { ArrowUpRight } from 'lucide-react'
+import { readinessAssessment, scoreLabel, type FounderBasis } from './priority'
+import { citationUrl, dateInLA } from './daily'
+import {
+  signals,
+  isFoundingTitle,
+  releasedProduct,
+  type Readiness,
+  type FounderReview,
+  type Citation,
+} from './founders'
+import { when } from './shared'
+import './founders.css'
+
+type Props = {
+  credits: {
+    url: string
+    title: string
+    role: string
+    roleProof?: { title: string; url: string }
+  }[]
+  readiness?: Readiness
+  review?: FounderReview
+  basis?: FounderBasis
+  foundingSource?: string
+}
+
+export function FounderEvidence({
+  review,
+  readiness,
+  credits,
+  basis,
+  foundingSource: prior,
+}: Props) {
+  const score = readinessAssessment(
+    { basis, readiness, credits, foundingSource: prior },
+    dateInLA()
+  )
+  const founderSource =
+    score === 'N/A' &&
+    (prior ||
+      basis?.foundingSource ||
+      credits.find((c) => c.roleProof && isFoundingTitle(c.roleProof.title))?.roleProof?.url ||
+      (readiness?.founding !== undefined && credits[readiness.founding]?.url))
+  // The work list already links the person's credits. Keep independent release
+  // announcements and any other supporting sources that only appear here.
+  const product = readiness?.product === undefined ? undefined : credits[readiness.product]
+  const linked = new Set(credits.map((c) => citationUrl(c.url)))
+  const citations: Citation[] = []
+  function add(c?: Citation) {
+    if (!c || c.url === founderSource || linked.has(citationUrl(c.url))) return
+    linked.add(citationUrl(c.url))
+    citations.push(c)
+  }
+  for (const c of basis?.sources || []) add(c)
+  for (const key of signals) add(review?.evidence[key])
+  if (product) add(releasedProduct(product))
+  add(basis?.alumni)
+  const summary =
+    review?.summary || ((basis?.narrative || basis?.identity || basis?.alumni) && basis.summary)
+  return (
+    <section className="fp-evidence" aria-label="Related work">
+      <div className="fp-title">
+        Founder readiness
+        <span>{typeof score === 'string' ? score : scoreLabel(score)}</span>
+      </div>
+      {score === 'N/A' && (
+        <p>
+          {founderSource && founderSource.startsWith('https://') ? (
+            <a href={founderSource} target="_blank" rel="noreferrer">
+              Founding role verified <ArrowUpRight />
+            </a>
+          ) : (
+            'Founding role verified.'
+          )}
+        </p>
+      )}
+      {score === 'Unknown' && <p>There isn’t enough verified work to give a score yet.</p>}
+      {summary && !citations.some((c) => c.text === summary) && <p>{summary}</p>}
+      {citations.length > 0 && (
+        <ul title={basis?.identity}>
+          {citations.map((citation) => (
+            <li key={citation.url}>
+              <a href={citation.url} target="_blank" rel="noreferrer">
+                {citation.published ? citation.text.replace(/(?: · \d{4}|\.)$/, '') : citation.text}
+                {citation.published && (
+                  <time dateTime={citation.published}> · {when(citation.published)}</time>
+                )}{' '}
+                <ArrowUpRight />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

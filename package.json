@@ -11,12 +11,12 @@
     "build": "tsc --noEmit && vite build",
     "test": "node --import tsx --test tests/*.test.ts",
     "models": "node scripts/models.mjs",
-    "start": "BTO_NO_REFRESH=1 node --import tsx server/main.ts",
-    "dev": "BTO_NO_REFRESH=1 node --import tsx server/main.ts --dev",
     "prestart": "node scripts/demo.mjs",
     "pretest": "node scripts/demo.mjs",
     "predev": "node scripts/demo.mjs",
-    "prebuild:cloud": "node scripts/demo.mjs"
+    "prebuild:cloud": "node scripts/demo.mjs",
+    "start": "BTO_NO_REFRESH=1 node --import tsx server/main.ts",
+    "dev": "BTO_NO_REFRESH=1 node --import tsx server/main.ts --dev"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

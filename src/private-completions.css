@@ -1,0 +1,77 @@
+.private-menu {
+  max-height: min(420px, 60dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.private-menu [role='option'],
+.private-alternatives button {
+  justify-content: flex-start;
+  padding: 10px;
+  min-height: 40px;
+  width: 100%;
+  border-radius: 6px;
+  white-space: normal;
+  text-align: left;
+  font-size: 13px;
+}
+.private-menu [role='option'][aria-selected='true'],
+.private-alternatives button:hover,
+.private-alternatives button:focus-visible {
+  background: var(--hover);
+  color: var(--blue);
+}
+.private-menu [role='option'] > span,
+.private-alternatives span {
+  overflow-wrap: anywhere;
+}
+.private-menu small,
+.private-alternatives small {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.private-correction {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  padding: 0 var(--pad) 18px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.private-correction strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.private-correction button {
+  white-space: normal;
+  color: var(--blue);
+  text-align: left;
+}
+.private-correction button:hover {
+  text-decoration: underline;
+}
+.private-empty {
+  min-height: 0;
+  overflow-y: auto;
+  width: min(100%, 480px);
+  padding: 20px var(--pad);
+}
+.private-alternatives {
+  margin-top: 14px;
+  border-block: 1px solid var(--line);
+  padding-block: 4px;
+}
+.private-alternatives button {
+  margin-top: 0;
+  color: var(--blue);
+}
+@media (max-width: 600px) {
+  .private-menu [role='option'],
+  .private-alternatives button {
+    min-height: 44px;
+  }
+}

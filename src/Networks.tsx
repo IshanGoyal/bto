@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import type { Row, BuilderLink, Saved, Stats, Lead, ProgramDirectory } from './types'
 import type { Change } from './Panels'
-import { api, Avatar, when } from './shared'
+import { api, Avatar, count, when } from './shared'
 import { ProgramLists } from './ProgramLists'
 import './networks.css'
 
@@ -36,15 +36,13 @@ export function networkTab() {
   const hash = location.hash.split('/')[1]
   return Object.hasOwn(tabs, hash) ? (hash as NetworkTab) : 'all'
 }
-const details = {
-  lists: 'One row per X account, with links to every program list where it appears.',
-  all: 'Explore people by fellowship, project credit, collaboration or public recommendation.',
-  paradigm: 'See who identifies as a fellow, or review other accounts from the X list.',
-  jmail: 'Creators and contributors credited by Jmail, with each person’s work.',
-  macro: 'The director and review board listed by the Macrogrants Foundation.',
-  shared: 'People who worked with a Jmail contributor on another named project.',
-  recommended:
-    'People and sites recommended by Luke Igel. A recommendation alone doesn’t establish collaboration.',
+const details: Partial<Record<NetworkTab, string>> = {
+  lists: 'X list membership does not confirm participation.',
+  paradigm: 'Self-reported fellows and other accounts on the X list.',
+  jmail: 'Creators and contributors credited by Jmail.',
+  macro: 'Director and review board of the Macrogrants Foundation.',
+  shared: 'People who worked with Jmail contributors on other projects.',
+  recommended: 'Recommendations from Luke Igel.',
 }
 export function Label({ link }: { link: BuilderLink }) {
   const Icon = {
@@ -78,8 +76,7 @@ function ProgramSources({ directory }: { directory: ProgramDirectory }) {
       {expanded && (
         <>
           <p className="rail-intro">
-            <a href="#people/lists">Browse unique accounts</a> across these lists. Each source count
-            includes overlapping accounts.
+            <a href="#people/lists">Browse unique accounts</a>
           </p>
           {directory.related
             .filter((s) => s.owner)
@@ -146,6 +143,7 @@ export function Networks({
   change,
   open,
   signals,
+  allPeople,
   stats,
 }: {
   tab: NetworkTab
@@ -154,6 +152,7 @@ export function Networks({
   change: Change
   open: (id: string, ids?: string[]) => void
   signals: () => void
+  allPeople: () => void
   stats: Stats
 }) {
   const [network, load] = useState<Row[]>([]),
@@ -212,7 +211,6 @@ export function Networks({
                 ...(p.builder?.orgAliases || []),
                 p.builder?.site,
                 p.builder?.bio,
-                p.builder?.why,
                 ...connections(p).map((l) =>
                   [
                     l.work,
@@ -244,13 +242,13 @@ export function Networks({
       <div className="net-wrap">
         <div className="net-title">
           <div>
-            <div className="eyebrow">
-              <Network /> People directory
-            </div>
+            <button className="eyebrow" onClick={allPeople}>
+              Browse all {count(stats.people)} people <ArrowRight />
+            </button>
             <h1 className={program ? 'program-heading' : undefined}>
               {tab === 'lists' ? 'Program lists' : program?.name || 'Builder networks'}
             </h1>
-            <p>{details[tab]}</p>
+            {details[tab] && <p>{details[tab]}</p>}
           </div>
           <svg aria-hidden="true" className="net-swell" viewBox="0 0 334 90" fill="none">
             {Array.from({ length: 23 }, (_, i) => (
@@ -490,11 +488,6 @@ export function Networks({
                       </div>
                       {active && (
                         <div className="net-detail">
-                          {p.builder?.why && (
-                            <p>
-                              <strong>Why meet</strong> {p.builder.why}
-                            </p>
-                          )}
                           {peers.length > 0 && (
                             <div className="net-peers">
                               {peers.map((peer) => (
@@ -563,11 +556,7 @@ export function Networks({
                 <div className="rail-note">
                   <FileCheck2 />{' '}
                   <div>
-                    <b>How people are connected</b>
-                    <p>
-                      Shared work links named collaborators. Recommendations come from Luke Igel’s
-                      public list. Neither establishes personal trust.
-                    </p>
+                    <b>Sources</b>
                     <a href="https://jmail.world/about#built-by" target="_blank" rel="noreferrer">
                       Jmail credits <ArrowUpRight />
                     </a>

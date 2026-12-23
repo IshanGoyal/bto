@@ -6,7 +6,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { directory } from '../server/directory'
 import { addOlympiads, chemistryURL } from '../server/olympiads'
-import { creditTitleUrl, findPeople, indexDirectory, searchDirectory } from '../src/directory'
+import {
+  creditTitleUrl,
+  findPeople,
+  indexDirectory,
+  searchDirectory,
+  suggestDirectory,
+} from '../src/directory'
 import type { Catalog } from '../server/store'
 import type { Person, Claim } from '../src/types'
 const work: Claim = {
@@ -101,9 +107,30 @@ test('Visitors can search a source, field, company, misspelled name or shared pr
   assert.equal(findPeople(index, 'PRIVATE_THESIS').length, 0)
 })
 
+test('Home suggestions link to public results and field counts agree with the directory', () => {
+  const catalog = project([person('a', 'Cédar Example'), person('b', 'Rye Example')])
+  catalog.companies![0].aliases.push('Example Labs')
+  const index = indexDirectory(directory(catalog))
+  const first = (q: string) => suggestDirectory(index, q)[0].params
+  assert.deepEqual(first('Example Labs'), { team: 'Example' })
+  assert.deepEqual(first('robotics'), { field: 'robotics' })
+  assert.equal(suggestDirectory(index, 'Robotics')[0].exact, true)
+  assert.equal(index.fieldCounts.get('robotics'), findPeople(index, '', 'robotics').length)
+  assert.deepEqual(first('walking robot'), { group: index.networks[0].id })
+  const { id, q } = first('cedar')
+  assert.equal(index.byId.get(id)?.name, 'Cédar Example')
+  assert.equal(q, 'Cédar Example')
+  assert.deepEqual(suggestDirectory(index, '  '), [])
+  assert.deepEqual(suggestDirectory(index, 'PRIVATE_THESIS'), [])
+})
+
 test('Olympiad counts distinct medalists, keeps every year, and ignores title-only mentions', () => {
   const people = [person('a', 'Cedar Example'), person('b', 'Rye Example')]
-  people[1].claims = [{ ...work, kind: 'Paper', title: 'Solving Olympiad geometry' }]
+  people[1].claims = [
+    { ...work, kind: 'Paper', title: 'Solving Olympiad geometry' },
+    work,
+    { ...work, title: 'Geometry tools', url: 'https://example.org/drawing' },
+  ]
   addOlympiads(people, {
     captured: '2026-12-14',
     biology: {},
@@ -211,14 +238,12 @@ test('A missing photo uses a neutral placeholder and a sourced thumbnail loads l
   assert.match(photo, /src="\/pfp\/0011223344556677.webp"/)
 })
 
-test('Photos only composes with company and text filters and preserves unfiltered results', () => {
+test('Company and text searches include people with and without photos', () => {
   const data = directory(project([person('one', 'Cedar Example'), person('two', 'Maple Example')]))
   const cedar = data.people.find((p) => p.name === 'Cedar Example')!
   cedar.photo = { path: '/pfp/0011223344556677.webp', src: work.url }
   const index = indexDirectory(data)
-  const withPhotos = (q: string) =>
-    searchDirectory(index, q, '', 'Example', '', true).rows.map((r) => r.p.name)
-  assert.deepEqual(withPhotos(''), ['Cedar Example'])
-  assert.deepEqual(withPhotos('Maple'), [])
-  assert.equal(searchDirectory(index, '', '', 'Example').rows.length, 2)
+  const results = (q: string) => searchDirectory(index, q, '', 'Example').rows.map((r) => r.p.name)
+  assert.deepEqual(results(''), ['Cedar Example', 'Maple Example'])
+  assert.deepEqual(results('Maple'), ['Maple Example'])
 })

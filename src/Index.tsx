@@ -197,7 +197,7 @@ export default function Index({
                     <Avatar p={p} size={32} />
                     <span>
                       {p.name}
-                      {f.group !== 'None' && <small>{value(p, f.group)}</small>}
+                      {p.missing ? <small title={'No indexed match for ' + p.missing.join(', ')}>Partial · Missing {p.missing.join(', ')}</small> : f.group !== 'None' && <small>{value(p, f.group)}</small>}
                     </span>
                   </button>
                 </td>

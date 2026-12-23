@@ -1,0 +1,155 @@
+.ex-search {
+  position: relative;
+}
+.ex-search .ex-choices {
+  position: absolute;
+  top: calc(100% + 6px);
+  width: min(100%, 580px);
+  max-height: min(45dvh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 28px #1232671c;
+  padding: 5px;
+  z-index: 3;
+}
+.ex-page .ex-choices li,
+.ex-alternatives [role='group'] button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  min-height: 44px;
+  height: auto;
+  width: 100%;
+  white-space: normal;
+  cursor: pointer;
+  border-radius: 7px;
+  text-align: left;
+  color: var(--ink);
+}
+.ex-choices li > svg,
+.ex-alternatives button > svg:first-child {
+  margin-inline: 3px 4px;
+  color: var(--blue);
+}
+.ex-choice-name {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ex-page .ex-choices .ex-choice-name {
+  white-space: normal;
+}
+.ex-choice-name small::before {
+  content: ' · ';
+}
+.ex-choice-count,
+.ex-choice-name small {
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 400;
+}
+.ex-choice-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.ex-page .ex-choices li[aria-selected='true'],
+.ex-page .ex-choices li:hover,
+.ex-alternatives [role='group'] button:hover {
+  color: var(--blue);
+  background: #eff5ff;
+}
+.ex-correction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: -16px 0 13px;
+  gap: 0 12px;
+  overflow-wrap: anywhere;
+}
+.ex-correction b {
+  font-weight: 550;
+  color: var(--ink);
+}
+.ex-correction button {
+  white-space: normal;
+  text-align: left;
+  color: var(--blue);
+  min-height: 34px;
+}
+.ex-correction button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ex-empty.ex-alternatives {
+  font-size: 14px;
+  max-width: 530px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.ex-alternatives [role='group'] {
+  margin: 12px auto 6px;
+}
+.ex-alternatives button > svg:last-child {
+  color: var(--blue);
+}
+.ex-alternatives > button {
+  font-size: 13px;
+}
+.ex-person .ex-org:has(.ex-attribution),
+.ex-person .ex-attribution,
+.ex-person .ex-match small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ex-person .ex-match > span:has(small) {
+  display: block;
+}
+.ex-profile .ex-source a.ex-role-source {
+  color: var(--blue);
+}
+@media (max-width: 500px), (min-width: 721px) and (max-width: 1079px) {
+  .home-hero .home-try .ex-role-example {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .ex-search:has(.ex-choices) ~ .ex-correction {
+    visibility: hidden;
+  }
+  .ex-page .ex-choices li,
+  .ex-alternatives [role='group'] button {
+    padding: 8px;
+    font-size: 13px;
+    gap: 7px;
+  }
+  .ex-choice-count {
+    max-width: 36%;
+    text-align: right;
+    text-wrap: balance;
+    font-size: 11.5px;
+  }
+  .ex-choice-name small {
+    display: block;
+  }
+  .ex-choice-name small::before {
+    content: none;
+  }
+  .ex-correction {
+    margin: 0 0 8px;
+  }
+}
+
+.ex-source-note {
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 10px;
+}

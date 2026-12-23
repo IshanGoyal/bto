@@ -209,9 +209,6 @@ export function ProgramLists({
                   <ArrowUpRight />
                 </a>
               ))}
-              <p className="rail-intro">
-                List membership alone does not establish participation, employment or collaboration.
-              </p>
             </>
           )}
         </aside>

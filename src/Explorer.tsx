@@ -6,7 +6,6 @@ import {
   BookOpen,
   Boxes,
   Building2,
-  Camera,
   Check,
   ChevronDown,
   ChevronRight,
@@ -14,13 +13,14 @@ import {
   Link2,
   Medal,
   Network,
-  Search,
   UserRound,
   Users,
   X,
 } from 'lucide-react'
 import {
+  creditDate,
   creditTitleUrl,
+  dailyBuilders,
   searchDirectory,
   fold,
   groupKey,
@@ -28,32 +28,52 @@ import {
   matches,
   terms,
   type Directory,
+  type PublicCredit,
   type PublicIndex,
   type PublicPerson,
 } from './directory'
 import { events, medals, olympiads, olympiadIntent, type OlympiadFilter } from './olympiads'
 import { ProfilePicture, PhotoCredit } from './ProfilePicture'
+import { CompanyLogo } from './CompanyLogo'
+import { ProfileLinks } from './ProfileLinks'
+import { eligible, readinessAssessment, rankPeople, scoreLabel } from './priority'
+import { FounderEvidence } from './FounderEvidence'
+import { evidenceFor, evidenceLabel, facets } from './founders'
+import { BuilderSpotlight } from './BuilderSpotlight'
+import { dateInLA } from './daily'
+import { publicUpdate, withPublicWork, type PublicUpdate } from './public-work'
+import { liveSocialLinks } from './social'
+import { similarPeople } from './similar'
+import { Home } from './Home'
+import { SearchAlternatives, SearchMenu } from './SearchMenu'
+import type { Scope } from './guidance'
+import { sourcedTitle } from './types'
+import { resolveQuery } from './resolve'
+import { companyTopic, investorIntent } from './investor'
 import { WaveMark } from './WaveMark'
 import './explorer.css'
 
+const sameRoleSource = (c: PublicCredit) =>
+  c.kind === 'Organization' && c.roleProof?.url.replace(/\/$/, '') === c.url.replace(/\/$/, '')
+function sourceRole(c: PublicCredit) {
+  const proof = c.roleProof
+  if (!proof) return
+  const prior =
+    sameRoleSource(c) &&
+    c.role !== proof.title &&
+    /^(earlier|past|former|previous|prior)\b/i.test(c.role)
+      ? c.role
+      : undefined
+  return [sourcedTitle(c), prior, proof.year ? proof.year + ' source' : 'Undated source']
+    .filter(Boolean)
+    .join(' · ')
+}
+const sourceName = (url: string) => new URL(url).hostname.replace(/^www\./, '')
 const count = (n: number) => n.toLocaleString('en-US')
-const views = ['People', 'Companies', 'Networks']
+const views = ['Home', 'People', 'Companies', 'Networks']
 const read = () => new URLSearchParams(location.hash.split('?')[1] || '')
 const link = (params: URLSearchParams) => '#explore' + (params.size ? '?' + params.toString() : '')
 const kindIcon = { Paper: FileText, Project: Boxes, Organization: Building2, Achievement: BookOpen }
-function CompanyBadge({ name }: { name: string }) {
-  const parts = name.trim().split(/\s+/)
-  const hue = [214, 162, 263, 19, 192, 340, 239][(name.codePointAt(0)! + name.length) % 7]
-  return (
-    <span
-      className="ex-avatar"
-      aria-hidden
-      style={{ background: 'hsl(' + hue + ' 50% 95%)', color: 'hsl(' + hue + ' 40% 36%)' }}
-    >
-      {(parts[0].slice(0, 1) + (parts.length > 1 ? parts.at(-1)!.slice(0, 1) : '')).toUpperCase()}
-    </span>
-  )
-}
 
 // The crests trace slow ellipses. Each line follows the one above it, with
 // less lift at depth. The first and last frames meet at the same phase.
@@ -148,12 +168,17 @@ function CompetitionFilters({
   intent,
   results,
   change,
+  ranked,
+  toggleRanked,
 }: {
   intent: NonNullable<ReturnType<typeof olympiadIntent>>
   results: ReturnType<typeof searchDirectory>
   change: (q: string) => void
+  ranked: boolean
+  toggleRanked: () => void
 }) {
   const { filter, rest } = intent
+  const rankedCount = ranked ? 0 : results.rows.filter(({ p }) => eligible(p, 'ranked')).length
   function set(values: Partial<OlympiadFilter>) {
     const { event, year, medal } = { ...filter, ...values }
     change([event || 'Olympiad', medal, year, rest].filter(Boolean).join(' '))
@@ -175,6 +200,21 @@ function CompetitionFilters({
         ))}
       </div>
       <div className="ex-options">
+        <label className="ex-mobile-subject">
+          <select
+            aria-label="Competition subject"
+            value={filter.event || ''}
+            onChange={(e) => set({ event: events.find((code) => code === e.target.value) })}
+          >
+            <option value="">All subjects · {count(results.total)}</option>
+            {events.map((code) => (
+              <option key={code} value={code}>
+                {olympiads[code][0]} · {count(results.counts.get(code) || 0)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </label>
         <label>
           <select
             aria-label="Medal"
@@ -204,11 +244,23 @@ function CompetitionFilters({
         <details>
           <summary>Coverage</summary>
           <p>
-            Individual international medals, 2008–2018. Biology excludes 2009 and 2012. Physics and
-            chemistry use independent results archives. Unresolved identities are held for review. A
-            person may appear in multiple subjects.
+            Biology excludes 2009 and 2012. Medalists can appear in multiple subjects. Work field
+            filters by later work.
           </p>
         </details>
+      </div>
+      <div className="ex-alumni">
+        {ranked ? (
+          <button onClick={toggleRanked}>
+            <ArrowLeft /> Back to directory
+          </button>
+        ) : rankedCount ? (
+          <button onClick={toggleRanked}>
+            View {count(rankedCount)} reviewed <ArrowRight />
+          </button>
+        ) : (
+          <span>No reviewed matches.</span>
+        )}
       </div>
     </section>
   )
@@ -216,12 +268,16 @@ function CompetitionFilters({
 
 function PublicProfile({
   p,
+  rising,
+  match,
   index,
   close,
   go,
   open,
 }: {
   p: PublicPerson
+  rising: boolean
+  match?: PublicCredit
   index: PublicIndex
   close: () => void
   go: (params: Record<string, string>) => void
@@ -244,12 +300,19 @@ function PublicProfile({
       setManual(true)
     }
   }
+  // A result can point to a specific role among many historical credits.
+  // Keep that citation first without changing the order in the shared index.
+  const credits = p.credits.filter((c) => !c.result)
+  const matched = match ? credits.indexOf(match) : -1
+  if (matched > 0) credits.unshift(...credits.splice(matched, 1))
+  const similar = useMemo(() => similarPeople(index, p), [index, p])
   const related = new Set<string>()
   for (const c of p.credits) {
     const g = index.groups.get(groupKey(c))
     if (g && (g.kind === 'Project' || g.kind === 'Paper'))
       for (const id of g.ids) if (id !== p.id) related.add(id)
   }
+  for (const match of similar) related.delete(match.p.id)
   return (
     <dialog
       ref={modal}
@@ -281,7 +344,13 @@ function PublicProfile({
         <div className="ex-identity">
           <ProfilePicture src={p.photo?.path} />
           <div>
-            <h2 id="profile-title">{p.name}</h2>
+            <div className="profile-name">
+              <h2 id="profile-title">{p.name}</h2>
+              <ProfileLinks
+                name={p.name}
+                links={rising ? liveSocialLinks(p, dateInLA()) : p.socialLinks}
+              />
+            </div>
             <p>{[p.role, p.org].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
@@ -292,7 +361,11 @@ function PublicProfile({
             </button>
           ))}
           {p.tags
-            .filter((t) => !p.fields.some((f) => index.sectors.get(f) === t))
+            .filter(
+              (t, i, tags) =>
+                !p.fields.some((f) => fold(index.sectors.get(f) || '') === fold(t)) &&
+                tags.findIndex((other) => fold(t) === fold(other)) === i
+            )
             .slice(0, 5)
             .map((t) => (
               <button key={t} onClick={() => go({ q: t })}>
@@ -300,6 +373,13 @@ function PublicProfile({
               </button>
             ))}
         </div>
+        <FounderEvidence
+          foundingSource={p.foundingSource}
+          basis={p.basis}
+          credits={p.credits}
+          readiness={p.readiness}
+          review={p.founder}
+        />
         {p.credits.some((c) => c.result) && (
           <>
             <h3>Olympiad medals</h3>
@@ -323,52 +403,93 @@ function PublicProfile({
               })}
           </>
         )}
-        {p.credits.some((c) => !c.result) && <h3>Work and sources</h3>}
-        {p.credits
-          .filter((c) => !c.result)
-          .map((c, i) => {
-            const Icon = kindIcon[c.kind]
-            const group = index.groups.get(groupKey(c))
-            const href = creditTitleUrl(c)
-            const host = new URL(c.url).hostname.replace(/^www\./, '')
-            const detail = [c.role, c.year].filter(Boolean).join(' · ')
-            return (
-              <div className="ex-source" key={i}>
-                <Icon />
-                <div>
-                  {href ? (
-                    <a href={href} target="_blank" rel="noreferrer">
-                      {c.title} <ArrowUpRight />
-                    </a>
-                  ) : (
-                    <span>{c.title}</span>
-                  )}
+        {credits.length > 0 && <h3>Work and sources</h3>}
+        {credits.map((c, i) => {
+          const Icon = kindIcon[c.kind]
+          const group = index.groups.get(groupKey(c))
+          const href = creditTitleUrl(c)
+          const host = sourceName(c.url)
+          const proof = c.roleProof
+          const linkedRole =
+            proof && href && proof.url.replace(/\/$/, '') === href.replace(/\/$/, '')
+          const detail = [c.specialty, c.role, creditDate(c)].filter(Boolean).join(' · ')
+          return (
+            <div className="ex-source" key={i}>
+              <Icon />
+              <div>
+                {href ? (
+                  <a
+                    className={linkedRole ? 'ex-role-source' : undefined}
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {c.title} <ArrowUpRight />
+                  </a>
+                ) : (
+                  <span>{c.title}</span>
+                )}
+                {!sameRoleSource(c) && (
                   <small>
-                    {detail && detail + ' · '}
-                    {href === c.url ? (
-                      host
-                    ) : (
-                      <a href={c.url} target="_blank" rel="noreferrer">
-                        Source on {host} <ArrowUpRight />
+                    {c.kind === 'Organization' ? (
+                      <a className="ex-role-source" href={c.url} target="_blank" rel="noreferrer">
+                        {detail} · Source on {host} <ArrowUpRight />
                       </a>
+                    ) : (
+                      [detail, host].filter(Boolean).join(' · ')
                     )}
                   </small>
-                  {group && (
-                    <button onClick={() => go({ group: group.id })}>
-                      Explore {count(group.ids.length)} people <ArrowRight />
-                    </button>
-                  )}
-                </div>
+                )}
+                {linkedRole ? (
+                  <small>{[sourceRole(c), c.org].filter(Boolean).join(' · ')}</small>
+                ) : (
+                  proof && (
+                    <small>
+                      <a
+                        className="ex-role-source"
+                        href={proof.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {[sourceRole(c), c.org, sourceName(proof.url)].filter(Boolean).join(' · ')}{' '}
+                        <ArrowUpRight />
+                      </a>
+                    </small>
+                  )
+                )}
+                {group && (
+                  <button onClick={() => go({ group: group.id })}>
+                    Explore {count(group.ids.length)} people <ArrowRight />
+                  </button>
+                )}
               </div>
-            )
-          })}
+            </div>
+          )
+        })}
         {!!p.teams.length && (
           <>
-            <h3>Companies linked to this work</h3>
+            <h3>Companies</h3>
             <div className="ex-tags">
               {p.teams.map((t) => (
                 <button key={t} onClick={() => go({ team: t })}>
                   {t} <ChevronRight />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {similar.length > 0 && (
+          <>
+            <h3>Similar people</h3>
+            <div className="ex-similar">
+              {similar.map(({ p: other, reason }) => (
+                <button key={other.id} onClick={() => open(other.id)}>
+                  <ProfilePicture src={other.photo?.path} />
+                  <span>
+                    {other.name}
+                    <small title={reason}>{reason}</small>
+                  </span>
+                  <ChevronRight aria-hidden />
                 </button>
               ))}
             </div>
@@ -390,11 +511,7 @@ function PublicProfile({
             </div>
           </>
         )}
-        {p.photo && (
-          <small className="ex-photo-credit">
-            <PhotoCredit photo={p.photo} />
-          </small>
-        )}
+        <PhotoCredit photo={p.photo} />
       </div>
     </dialog>
   )
@@ -409,21 +526,52 @@ export function Explorer({ signIn }: { signIn: () => void }) {
   const page = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const index = useMemo(() => directory && indexDirectory(directory), [directory])
-  const view = views.find((v) => v === params.get('view')) || 'People'
+  // Older shared profiles and searches omit the view and always belong to People.
+  const view = views.find((v) => v === params.get('view')) || (params.size ? 'People' : 'Home')
   const q = params.get('q') || '',
     field = params.get('field') || ''
-  const photos = view === 'People' && params.get('photos') === '1'
   const team = index?.companies.get(params.get('team') || '')
+  const competition = view === 'People' ? olympiadIntent(fold(q)) : undefined
+  const canRank = view === 'People' && (!params.get('team') || !!competition)
+  const sort = params.get('sort')
+  const order = canRank && (sort === 'meet' || sort === 'ranked') ? sort : undefined
+  const readiness = canRank ? facets.find((k) => k === params.get('readiness')) : undefined
   const group = index?.groups.get(params.get('group') || '')
   const person = index?.byId.get(params.get('id') || '')
   useEffect(() => {
     const controller = new AbortController()
-    fetch('/directory.json', { signal: controller.signal, credentials: 'omit' })
+    const options = { signal: controller.signal, credentials: 'omit' } as const
+    let base: Directory | undefined
+    let latest: PublicUpdate | undefined
+    // A delayed or unavailable feed must never block the static directory.
+    async function refresh() {
+      try {
+        const response = await fetch('/api/v1/public-work', options)
+        if (!response.ok) return
+        const update = publicUpdate(await response.json(), dateInLA())
+        if (
+          controller.signal.aborted ||
+          (!update.works.length && !update.checks?.length) ||
+          (latest && latest.asOf >= update.asOf)
+        )
+          return
+        latest = update
+        if (base) loaded(withPublicWork(base, update))
+      } catch {
+        // Keep the last successful edition, including on static-only hosts.
+      }
+    }
+    void refresh()
+    const timer = setInterval(refresh, 3600000)
+    fetch('/directory.json', options)
       .then((r) => {
         if (!r.ok) throw Error()
         return r.json()
       })
-      .then(loaded)
+      .then((data: Directory) => {
+        base = data
+        if (!controller.signal.aborted) loaded(latest ? withPublicWork(data, latest) : data)
+      })
       .catch(() => {
         if (!controller.signal.aborted) fail(true)
       })
@@ -446,6 +594,7 @@ export function Explorer({ signIn }: { signIn: () => void }) {
     addEventListener('keydown', focus)
     return () => {
       controller.abort()
+      clearInterval(timer)
       removeEventListener('popstate', onBack)
       removeEventListener('hashchange', onBack)
       removeEventListener('keydown', focus)
@@ -453,48 +602,91 @@ export function Explorer({ signIn }: { signIn: () => void }) {
   }, [])
   function navigate(
     values: Record<string, string>,
-    mode: 'page' | 'filter' | 'person' | 'close' = 'page'
+    mode: 'page' | 'filter' | 'person' | 'close' | 'toggle' = 'page'
   ) {
     const next = mode === 'page' ? new URLSearchParams() : new URLSearchParams(params)
     for (const [k, v] of Object.entries(values)) {
       if (v) next.set(k, v)
       else next.delete(k)
     }
+    if ('q' in values && values.q !== q) next.delete('literal')
+    if (!next.size && mode !== 'page') next.set('view', view)
     if (mode === 'filter' || mode === 'close') history.replaceState(null, '', link(next))
     else history.pushState({ profile: mode === 'person' }, '', link(next))
     if (mode === 'page' || mode === 'filter') {
       limit(35)
-      page.current?.scrollTo(0, 0)
+      if (!('q' in values && document.activeElement === input.current)) page.current?.scrollTo(0, 0)
     }
     copy(false)
     set(next)
   }
-  const open = (id: string) => navigate({ id }, 'person')
+  const open = (id: string) => navigate(view === 'Home' ? { view, id } : { id }, 'person')
   const go = (values: Record<string, string>) => navigate(values)
-  const words = useMemo(() => terms(q), [q])
-  const competition = view === 'People' ? olympiadIntent(fold(q)) : undefined
+  const literal = params.get('literal') === '1'
+  const scope = useMemo<Scope>(
+    () => ({ field, team: team?.name, group: group?.id, readiness, order }),
+    [field, team, group, readiness, order]
+  )
+  const chooseSearch = (values: Record<string, string>) =>
+    navigate(values, values.id ? 'person' : 'filter')
   const results = useMemo(
     () =>
       view === 'People' && index
-        ? searchDirectory(index, q, field, team?.name, group?.id, photos)
+        ? searchDirectory(index, q, field, team?.name, group?.id, readiness, order, literal)
         : undefined,
-    [index, q, field, team, group, view, photos]
+    [index, q, field, team, group, view, readiness, order, literal]
   )
-  const rows = results?.rows || []
+  const resolved =
+    results?.resolved ?? (view === 'Companies' && index && !literal ? resolveQuery(index, q) : q)
+  const words = useMemo(() => terms(resolved), [resolved])
+  const queryIntent = useMemo(
+    () =>
+      index &&
+      !competition &&
+      !(fold(resolved).includes(' ') && index.exactNames.has(fold(resolved))) &&
+      investorIntent(resolved || team?.name || '', index.firms, team?.name),
+    [index, competition, resolved, team]
+  )
+  const date = dateInLA()
+  const reviewed = useMemo(() => index && dailyBuilders(index, date), [index, date])
+  const ranking = useMemo(
+    () => (order && results ? rankPeople(results.rows, date) : undefined),
+    [order, results, date]
+  )
+  const rows = useMemo(() => {
+    if (ranking) return ranking.rows
+    const hits = results?.rows || []
+    if (!reviewed?.today || q || field || team || group || readiness) return hits
+    const first = reviewed.rows.slice(0, reviewed.today)
+    const seen = new Set(first.map((r) => r.p.id))
+    return first.concat(hits.filter((r) => !seen.has(r.p.id)))
+  }, [results, reviewed, q, field, team, group, readiness, ranking])
+  const showScore = !!order
   const companies =
-    directory?.companies.filter(
-      (c) =>
-        (!field || c.sector === field) &&
-        matches(
-          fold([c.name, c.focus, ...c.aliases, index?.sectors.get(c.sector)].join(' ')),
-          words
-        )
-    ) || []
-  const networks = index?.networks.filter((g) => matches(fold(g.name + ' ' + g.kind), words)) || []
-  const sources = directory?.sources.filter((s) => matches(fold(s.name), words)) || []
+    (view === 'Companies' &&
+      directory?.companies.filter(
+        (c) =>
+          (!field || c.sector === field) &&
+          (companyTopic(resolved, c) ??
+            matches(
+              fold([c.name, c.focus, ...c.aliases, index?.sectors.get(c.sector)].join(' ')),
+              words,
+              true
+            ))
+      )) ||
+    []
+  const networks =
+    (view === 'Networks' &&
+      index?.networks.filter((g) => matches(fold(g.name + ' ' + g.kind), words, true))) ||
+    []
+  const sources =
+    (view === 'Networks' && directory?.sources.filter((s) => matches(fold(s.name), words, true))) ||
+    []
   const size =
     view === 'People' ? rows.length : view === 'Companies' ? companies.length : networks.length
-  const title = team?.name || group?.name || view
+  const title =
+    team?.name || group?.name || (order === 'meet' ? 'Meet first' : order ? 'All reviewed' : view)
+  const filtered = !!(q || field || team || group || readiness)
   const samples =
     view === 'People'
       ? ['Reinforcement learning', 'Robotics', 'AI coding agents', 'Olympiad', 'Jmail']
@@ -502,43 +694,53 @@ export function Explorer({ signIn }: { signIn: () => void }) {
         ? ['Anthropic', 'Cursor', 'SpaceX', 'Figure']
         : ['Jmail', 'Macrogrants', 'Paradigm', 'Composer']
   const subtitle = team
-    ? 'Public roles, past affiliations and work credits. A credit alone doesn’t establish employment.'
+    ? 'Current and past roles, collaborators and work credits.'
     : group
       ? group.kind === 'X list'
-        ? 'Public list membership alone doesn’t confirm participation in the program.'
+        ? 'Public X list · Participation unconfirmed'
         : group.kind === 'Directory'
-          ? 'People listed in the same public directory.'
-          : 'People credited on the same work.'
+          ? 'Directory members'
+          : 'Contributors'
       : view === 'People'
-        ? 'Search by name, company, field or what someone has built.'
+        ? order === 'meet'
+          ? 'Emerging builders and their recent work.'
+          : order
+            ? 'People with reviewed work and sources.'
+            : 'Search by name, company, role or work.'
         : view === 'Companies'
-          ? 'Explore the people and published work connected to each company.'
-          : 'Follow the credits on shared projects, papers and public lists.'
-  return (
-    <div className="ex-page" ref={page}>
-      <header className="ex-head">
-        <div className="ex-width">
-          <button className="brand ex-brand" onClick={() => go({})} aria-label="BTO home">
-            <WaveMark />
-            <strong>BTO</strong>
-            <span>Boil the Ocean</span>
-          </button>
-          <nav aria-label="Browse">
-            {views.map((v) => (
-              <button
-                key={v}
-                aria-current={v === view ? 'page' : undefined}
-                onClick={() => go({ view: v })}
-              >
-                {v}
-              </button>
-            ))}
-          </nav>
-          <button className="ex-login" onClick={signIn}>
-            <UserRound /> Sign in
-          </button>
-        </div>
-      </header>
+          ? 'Browse teams, past affiliations and shared work.'
+          : 'Browse projects, papers and public lists.'
+  const status = (
+    <div role="status" className="ex-empty">
+      {failure ? (
+        <>
+          <p>Couldn’t load the directory.</p>
+          <button onClick={() => location.reload()}>Try again</button>
+        </>
+      ) : (
+        'Loading directory…'
+      )}
+    </div>
+  )
+  const content =
+    view === 'Home' ? (
+      <Home index={index} go={go} input={input} status={status}>
+        {directory && reviewed && reviewed.today > 0 && (
+          <BuilderSpotlight
+            people={directory.people}
+            meet={() => go({ view: 'People', sort: 'meet' })}
+            key={date}
+            reviewed={reviewed}
+            date={date}
+            mode={params.get('sort')}
+            change={(sort) => navigate({ view: 'Home', sort, list: '' }, 'toggle')}
+            open={(id) =>
+              navigate({ view: 'Home', sort: sort === 'daily' ? 'daily' : 'rising', id }, 'person')
+            }
+          />
+        )}
+      </Home>
+    ) : (
       <main className="ex-width">
         <div className="ex-intro">
           {!group && !team && <Tide />}
@@ -552,7 +754,8 @@ export function Explorer({ signIn }: { signIn: () => void }) {
           )}
           <h1>{title}</h1>
           <p>
-            {subtitle}{' '}
+            {subtitle}
+            {group && ' · '}
             {group && (
               <a href={group.url} target="_blank" rel="noreferrer">
                 Source <ArrowUpRight />
@@ -560,36 +763,37 @@ export function Explorer({ signIn }: { signIn: () => void }) {
             )}
           </p>
         </div>
-        <div className="ex-box">
-          <Search />
-          <input
-            ref={input}
-            type="text"
-            aria-label={'Search ' + view.toLowerCase()}
-            placeholder={
-              view === 'People'
-                ? 'Search people or skills…'
-                : view === 'Companies'
-                  ? 'Search companies…'
-                  : 'Search networks…'
-            }
-            value={q}
-            onChange={(e) => navigate({ q: e.target.value }, 'filter')}
-          />
-          {q ? (
-            <button
-              className="ex-icon"
-              aria-label="Clear search"
-              onClick={() => {
-                navigate({ q: '' }, 'filter')
-                input.current?.focus()
-              }}
-            >
-              <X />
-            </button>
-          ) : (
-            <kbd>/</kbd>
-          )}
+        {canRank && (
+          <div className="ex-order">
+            <div className="fp-tabs" role="group" aria-label="People order">
+              {(
+                [
+                  ['', 'Directory'],
+                  ['meet', 'Meet first'],
+                  ['ranked', 'All reviewed'],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  aria-pressed={(order || '') === k}
+                  onClick={() => navigate({ sort: k }, 'filter')}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <SearchMenu
+          key={view}
+          view={view}
+          input={input}
+          index={index}
+          value={q}
+          change={(q) => navigate({ q }, 'filter')}
+          go={chooseSearch}
+          scope={scope}
+        >
           {view !== 'Networks' && (
             <label className={'ex-select' + (field ? ' selected' : '')}>
               <select
@@ -597,7 +801,7 @@ export function Explorer({ signIn }: { signIn: () => void }) {
                 aria-label="Field"
                 onChange={(e) => navigate({ field: e.target.value }, 'filter')}
               >
-                <option value="">All fields</option>
+                <option value="">{competition ? 'Work field' : 'All fields'}</option>
                 {directory?.sectors
                   .filter((s) =>
                     view === 'Companies'
@@ -618,22 +822,37 @@ export function Explorer({ signIn }: { signIn: () => void }) {
               <ChevronDown />
             </label>
           )}
-        </div>
+        </SearchMenu>
         <div className={'ex-filters' + (competition ? ' ex-has-events' : '')}>
           {competition && <span className="ex-coverage">International medalists · 2008–2018</span>}
-          {view === 'People' && (
-            <button
-              aria-pressed={photos}
-              onClick={() => navigate({ photos: photos ? '' : '1' }, 'filter')}
-            >
-              {photos ? <Check /> : <Camera />} Photos only
-            </button>
+          {canRank && (
+            <label className={'ex-readiness' + (readiness ? ' selected' : '')}>
+              <span>{readiness ? evidenceLabel[readiness] : 'Evidence'}</span>
+              <ChevronDown />
+              <select
+                aria-label="Evidence"
+                value={readiness || ''}
+                onChange={(e) => navigate({ readiness: e.target.value }, 'filter')}
+              >
+                <option value="">All evidence</option>
+                {facets.map((key) => (
+                  <option key={key} value={key}>
+                    {evidenceLabel[key]} · {count(results?.evidenceCounts.get(key) || 0)}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-          {q || field || team || group || photos ? (
+          {filtered || order ? (
             <>
-              <button className="ex-clear" onClick={() => go({ view })}>
-                Clear filters <X />
-              </button>
+              {filtered && (
+                <button
+                  className="ex-clear"
+                  onClick={() => go(order ? { view, sort: order } : { view })}
+                >
+                  Clear filters <X />
+                </button>
+              )}
               <button
                 className="ex-share"
                 onClick={async () => {
@@ -657,27 +876,49 @@ export function Explorer({ signIn }: { signIn: () => void }) {
             ))
           )}
         </div>
+        {resolved !== q && (
+          <div role="status" className="ex-correction">
+            <span>
+              Showing results for <b>{resolved}</b>
+            </span>
+            <button onClick={() => navigate({ literal: '1' }, 'filter')}>
+              Search instead for “{q}”
+            </button>
+          </div>
+        )}
+        {(results || view === 'Companies') && literal && q && (
+          <div className="ex-correction">
+            <span>Searching as typed</span>
+            <button onClick={() => navigate({ literal: '' }, 'filter')}>
+              Allow spelling corrections
+            </button>
+          </div>
+        )}
+        {view === 'People' &&
+          queryIntent &&
+          queryIntent.role &&
+          rows.some(({ work }) => work.roleProof) && (
+            <p className="ex-source-note">
+              {queryIntent.role === 'engineer'
+                ? 'Includes cited engineering work and titles. '
+                : ''}
+              Source dates don’t confirm current employment.
+            </p>
+          )}
         {competition && results && (
           <CompetitionFilters
             intent={competition}
             results={results}
             change={(q) => navigate({ q }, 'filter')}
+            ranked={!!order}
+            toggleRanked={() => navigate({ sort: order ? '' : 'ranked' }, 'filter')}
           />
         )}
         {!index ? (
-          <div role="status" className="ex-empty">
-            {failure ? (
-              <>
-                <p>Couldn’t load the directory.</p>
-                <button onClick={() => location.reload()}>Try again</button>
-              </>
-            ) : (
-              'Loading directory…'
-            )}
-          </div>
+          status
         ) : (
           <>
-            <div className="ex-section">
+            <div className={'ex-section' + (showScore ? ' ex-evidence-grid' : '')}>
               <h2 aria-live="polite">
                 {count(size)}{' '}
                 {size === 1
@@ -691,31 +932,83 @@ export function Explorer({ signIn }: { signIn: () => void }) {
               {view === 'People' && (
                 <>
                   <span>{competition ? 'Delegation' : 'Affiliation'}</span>
-                  <span>{competition ? 'Olympiad medals' : 'Selected work & sources'}</span>
+                  <span>
+                    {competition
+                      ? order
+                        ? 'Later work'
+                        : 'Olympiad medals'
+                      : order
+                        ? queryIntent
+                          ? 'Matching work'
+                          : 'Why meet'
+                        : 'Selected work & sources'}
+                  </span>
+                  {showScore && <span>Founder readiness</span>}
                 </>
               )}
             </div>
-            {!size && (
-              <div className="ex-empty">
-                <p>No matches in this view.</p>
-                <button onClick={() => go({ view })}>See all {view.toLowerCase()}</button>
-              </div>
-            )}
+            {!size &&
+              (view === 'People' && q.trim() && !competition ? (
+                <SearchAlternatives index={index} q={resolved} scope={scope} go={chooseSearch} />
+              ) : (
+                <div className="ex-empty">
+                  {competition && order ? (
+                    <p>No ranked alumni match these filters.</p>
+                  ) : (
+                    <>
+                      <p>No matches in this view.</p>
+                      <button onClick={() => go({ view })}>See all {view.toLowerCase()}</button>
+                    </>
+                  )}
+                </div>
+              ))}
             {view === 'People' && (
               <div className="ex-rows">
-                {rows.slice(0, cap).map(({ p, work, awards }) => {
+                {rows.slice(0, cap).map(({ p, work: defaultWork, awards }) => {
+                  const place = rows.length > 1 ? ranking?.places.get(p.id) : undefined
+                  const score = showScore ? readinessAssessment(p, date) : undefined
+                  const facet = readiness || evidenceFor(p)[0]
+                  const i =
+                    facet === 'range' || facet === 'unknown' ? undefined : p.readiness?.[facet]
+                  const work =
+                    !competition && !queryIntent && i !== undefined ? p.credits[i] : defaultWork
+                  const matched = (!!queryIntent || !!work.specialty) && !competition
+                  const affiliation = matched
+                    ? work.kind === 'Organization'
+                      ? work.title
+                      : work.org
+                    : p.org
+                  const proof = matched ? work.roleProof : undefined
+                  const attribution = matched
+                    ? sourceRole(work) ||
+                      [work.specialty, work.role, work.year].filter(Boolean).join(' · ')
+                    : p.role
                   const award = work.result
                   const Icon = award ? Medal : kindIcon[work.kind]
                   const first =
                     award &&
                     awards.filter(
-                      (c) => c.result.event === award.event && c.result.medal === award.medal
+                      (c) =>
+                        c.result.event === award.event &&
+                        c.result.medal === award.medal &&
+                        c.result.team === award.team
                     )
                   const years = first?.map((c) => c.year).join(', ')
                   const extra = first ? awards.length - first.length : 0
+                  const more = extra > 0 ? ' · +' + extra + ' more' : ''
                   return (
-                    <button key={p.id} className="ex-person" onClick={() => open(p.id)}>
+                    <button
+                      key={p.id}
+                      className={'ex-person' + (showScore ? ' ex-evidence-grid' : '')}
+                      onClick={() => open(p.id)}
+                    >
                       <span className="ex-name">
+                        {place && (
+                          <span className="ex-place">
+                            #{place.rank}
+                            {place.tied && <small>Tied</small>}
+                          </span>
+                        )}
                         <ProfilePicture src={p.photo?.path} />
                         <span>
                           {p.name}
@@ -729,30 +1022,71 @@ export function Explorer({ signIn }: { signIn: () => void }) {
                           </small>
                         </span>
                       </span>
-                      <span className="ex-org">
+                      <span className={competition && order ? 'ex-org ex-delegation' : 'ex-org'}>
                         {competition
                           ? award?.team
-                          : p.org || (award ? 'Team · ' + award.team : '—')}
-                        {!competition && <small>{p.role}</small>}
+                          : affiliation || (award ? 'Team · ' + award.team : '—')}
+                        {competition && order && award && (
+                          <small>
+                            {award.event} {years} · {award.medal}
+                            {more}
+                          </small>
+                        )}
+                        {!competition && (
+                          <small className={matched ? 'ex-attribution' : undefined}>
+                            {attribution}
+                          </small>
+                        )}
+                        {proof && !sameRoleSource(work) && (
+                          <small className="ex-attribution">{sourceName(proof.url)}</small>
+                        )}
                       </span>
-                      <span className="ex-work">
-                        <Icon data-medal={award?.medal} />
-                        <span>
-                          {award ? (
-                            <>
-                              {olympiads[award.event][0]} · {award.event}
-                              <small>
-                                {award.medal} · {years}
-                                {extra > 0 ? ' · +' + extra + ' more' : ''}
-                              </small>
-                            </>
-                          ) : work.kind === 'Organization' ? (
-                            [work.role, work.title].join(' · ')
-                          ) : (
-                            work.title
-                          )}
+                      {order && !matched ? (
+                        <span className="ex-why">{p.basis?.summary}</span>
+                      ) : (
+                        <span className={matched ? 'ex-work ex-match' : 'ex-work'}>
+                          <Icon data-medal={award?.medal} />
+                          <span>
+                            {award ? (
+                              <>
+                                {olympiads[award.event][0]} · {award.event}
+                                <small>
+                                  {award.medal} · {years}
+                                  {more}
+                                </small>
+                              </>
+                            ) : work.kind === 'Organization' ? (
+                              matched ? (
+                                'Source on ' + sourceName(work.url)
+                              ) : (
+                                [work.role, work.title].join(' · ')
+                              )
+                            ) : proof ? (
+                              <>
+                                {work.title}
+                                <small>
+                                  {[work.specialty, work.role, creditDate(work)]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </small>
+                              </>
+                            ) : (
+                              work.title
+                            )}
+                          </span>
                         </span>
-                      </span>
+                      )}
+                      {typeof score === 'string' && (
+                        <span className="ex-evidence-label ex-unscored">
+                          {score}
+                          {score === 'N/A' && <small>Founder</small>}
+                        </span>
+                      )}
+                      {typeof score === 'object' && (
+                        <span className="ex-evidence-label">
+                          <strong>{scoreLabel(score)}</strong>
+                        </span>
+                      )}
                       <ChevronRight />
                     </button>
                   )
@@ -764,7 +1098,7 @@ export function Explorer({ signIn }: { signIn: () => void }) {
                 {companies.map((c) => (
                   <button key={c.name} onClick={() => go({ team: c.name })}>
                     <span>
-                      <CompanyBadge name={c.name} />
+                      <CompanyLogo name={c.name} />
                       <b>{c.name}</b>
                     </span>
                     <small>{c.focus}</small>
@@ -808,24 +1142,48 @@ export function Explorer({ signIn }: { signIn: () => void }) {
                 ))}
               </section>
             )}
-            {view === 'People' && (
-              <footer>Affiliations reflect the linked sources and may be historical.</footer>
-            )}
-            {person && (
-              <PublicProfile
-                p={person}
-                key={person.id}
-                index={index}
-                open={open}
-                go={go}
-                close={() =>
-                  history.state?.profile ? history.back() : navigate({ id: '' }, 'close')
-                }
-              />
-            )}
           </>
         )}
       </main>
+    )
+  return (
+    <div className="ex-page" ref={page}>
+      <header className="ex-head">
+        <div className="ex-width">
+          <button className="brand ex-brand" onClick={() => go({})} aria-label="BTO home">
+            <WaveMark />
+            <strong>BTO</strong>
+            <span>Boil the Ocean</span>
+          </button>
+          <nav aria-label="Browse">
+            {views.map((v) => (
+              <button
+                key={v}
+                aria-current={v === view ? 'page' : undefined}
+                onClick={() => go(v === 'Home' ? {} : { view: v })}
+              >
+                {v}
+              </button>
+            ))}
+          </nav>
+          <button className="ex-login" onClick={signIn}>
+            <UserRound /> Sign in
+          </button>
+        </div>
+      </header>
+      {content}
+      {index && person && (
+        <PublicProfile
+          p={person}
+          rising={view === 'Home' && sort === 'rising'}
+          match={queryIntent ? rows.find(({ p }) => p.id === person.id)?.work : undefined}
+          key={person.id}
+          index={index}
+          open={open}
+          go={go}
+          close={() => (history.state?.profile ? history.back() : navigate({ id: '' }, 'close'))}
+        />
+      )}
     </div>
   )
 }

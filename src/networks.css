@@ -35,8 +35,7 @@
 }
 .net-title p,
 .rail-intro,
-.person-copy > p,
-.rail-note p {
+.person-copy > p {
   color: #57677b;
   line-height: 1.6;
 }
@@ -286,12 +285,6 @@
   line-height: 1.65;
   color: #394b63;
 }
-.net-detail strong,
-.meeting-dossier strong {
-  font-weight: 600;
-  color: var(--ink);
-  margin-right: 5px;
-}
 .net-peers {
   flex-wrap: wrap;
   gap: 8px 15px;
@@ -404,10 +397,6 @@
 .rail-note b {
   font-weight: 590;
 }
-.rail-note p {
-  margin: 7px 0;
-  font-size: 12px;
-}
 .rail-note a {
   display: block;
   font-size: 12px;
@@ -502,10 +491,6 @@
 .signal-dossier a {
   display: block;
   margin-top: 6px;
-}
-.signal-dossier p {
-  font-size: 12.5px;
-  margin: 4px 0;
 }
 @media (max-width: 940px) {
   .net-grid {

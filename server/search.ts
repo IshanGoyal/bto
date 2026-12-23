@@ -1,6 +1,145 @@
 import { olympiadIntent, qualifies } from '../src/olympiads'
+import {
+  indexDirectory,
+  searchDirectory,
+  type PublicCredit,
+  type PublicIndex,
+} from '../src/directory'
+import { investorIntent } from '../src/investor'
+import { resolveQuery } from '../src/resolve'
+import { alternatives, searchChoices, type Choice } from '../src/guidance'
+import { directory } from './directory'
+import { publicId } from './pictures'
 import { norm, type Store } from './store'
-import type { Filters, Hit, Row } from '../src/types'
+import {
+  roleLabel,
+  sourcedTitle,
+  type Filters,
+  type Hit,
+  type Row,
+  type Person,
+} from '../src/types'
+
+// Store.rebuild replaces people after applying edits, merges and protected identities.
+// Index that snapshot once and let it expire with the workspace that owns it.
+const directories = new WeakMap<Person[], { index: PublicIndex; positions: Map<string, number> }>()
+function searchIndex({ people, catalog }: Store, include?: (i: number) => boolean) {
+  let cached = directories.get(people)
+  if (!cached) {
+    cached = {
+      index: indexDirectory(directory({ ...catalog, people, identities: undefined })),
+      positions: new Map(people.map((p, i) => [publicId(p.id), i])),
+    }
+    directories.set(people, cached)
+  }
+  if (!include) return cached
+  // The public matcher can start with either rows or byCompany. Restrict
+  // both before resolving names or counting options. Never mutate the cache.
+  const { index, positions } = cached
+  const visible = (row: PublicIndex['rows'][number]) => include(positions.get(row.p.id)!)
+  const rows = index.rows.filter(visible)
+  const exactNames = new Set(rows.map((row) => row.name))
+  const byCompany = new Map([...index.byCompany].map(([k, list]) => [k, list.filter(visible)]))
+  return { index: { ...index, rows, exactNames, byCompany }, positions }
+}
+
+// Guidance has already counted evidence on the scoped index. Only exact
+// people and rosters can include additional private rows. Recount those
+// directly, without recursively searching suggestions or querying vectors.
+function optionsFor(
+  choices: Choice[],
+  store: Store,
+  inScope: (i: number) => boolean,
+  team?: string
+) {
+  const options = new Map<string, number>()
+  for (const choice of choices) {
+    const text = choice.params.q
+    if (!text || options.has(text)) continue
+    const q = norm(text)
+    const roster = store.companies.matches(q)
+    let count = choice.count
+    if (q.includes(' ') && store.names.includes(q)) {
+      count = store.names.filter((name, i) => name === q && inScope(i)).length
+    } else if (roster) {
+      count = [...roster.keys()].filter((id) => inScope(store.ids.get(id)!)).length
+    } else if (!investorIntent(q, store.catalog.companies || [], team)) {
+      // A free-text result may depend on the private semantic index.
+      continue
+    }
+    if (count) options.set(text, count)
+  }
+  return [...options].map(([q, count]) => ({ q, count }))
+}
+
+function matchingCredit(p: Person, work: PublicCredit) {
+  const proof = work.roleProof
+  if (proof) {
+    const org = work.kind === 'Organization' ? work.title : work.org
+    const status = org && p.meetings?.[org]?.status
+    const past =
+      status === 'Past' ||
+      (org && p.org === org + ' · past') ||
+      (work.kind === 'Organization' && /^(?:past|earlier|former)\b/i.test(work.role))
+    const qualifier = past
+      ? 'Past affiliation'
+      : status === 'Dated' || status === 'Legacy'
+        ? roleLabel[status]
+        : undefined
+    const source = proof.year ? proof.year + ' source' : 'Undated source'
+    const label = [qualifier, sourcedTitle(work), source, work.title].filter(Boolean).join(' · ')
+    return work.kind === 'Organization' && !past ? label + '. Confirm current role.' : label
+  }
+  if (work.kind !== 'Organization') return work.title
+  // Keep the role's own date and affiliation caveats. A different claim on
+  // the same source can describe a different job or a private correction.
+  const role = p.claims.find(
+    (c) =>
+      c.kind === work.kind &&
+      c.title === work.title &&
+      c.url === work.url &&
+      c.role === work.role &&
+      c.source !== 'Manual correction' &&
+      !/private|arfurgrok/i.test(c.source)
+  )
+  return role?.detail || [work.role, work.title].filter(Boolean).join(' · ')
+}
+
+// Keep the matching credit first and put another distinct work beside it.
+// Recency here is a publication or project date, never a profile edit.
+const workDay = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+})
+function workPreview(p: Person, match?: string, credit?: PublicCredit) {
+  const selected = (c: Person['claims'][number]) =>
+    credit ? c.title === credit.title && c.url === credit.url : c.detail === match
+  const works = p.claims
+    .filter(
+      (c) =>
+        (c.kind === 'Project' || c.kind === 'Paper') &&
+        (c.evidence === 'Reviewed' || c.evidence === 'Publication') &&
+        c.source !== 'Manual correction' &&
+        !/private|arfurgrok/i.test(c.source) &&
+        c.role !== 'Work history' &&
+        c.url.startsWith('https://')
+    )
+    .sort(
+      (a, b) =>
+        Number(selected(b)) - Number(selected(a)) || (b.date || '').localeCompare(a.date || '')
+    )
+  if (!works.length) return
+  const label = (title: string) => title.replace(/ · US \d+$/, '')
+  const first = works[0]
+  const other = works.find((c) => c.url !== first.url && label(c.title) !== label(first.title))
+  const date =
+    first.date && Number.isFinite(Date.parse(first.date))
+      ? workDay.format(Date.parse(first.date))
+      : ''
+  return [date, label(first.title), other && label(other.title)].filter(Boolean).join(' · ')
+}
 const filler = new Set(
   'show me find search demonstrate demonstrated person people individual individuals professional professionals candidates top best highly strong who whose have has is good at from for in the of on by and to with a an work worked working that talent hired hire across how know knows using can i give list all my interested contributed experience programming program projects repositories code coding published specific important their really great relevant background some any former subsequently write built build conference companies firms programmers building skills skill'.split(
     ' '
@@ -75,13 +214,14 @@ export async function search(
 ): Promise<Hit> {
   const now = performance.now(),
     sector = params.sector || '',
-    q = norm((params.q || '').slice(0, 300)),
+    raw = (params.q || '').slice(0, 300).trim(),
+    typed = norm(raw),
     start = Number(params.offset) || 0
   const limit = Math.max(1, Math.min(250, Number(params.limit) || 80))
-  const fromArfur = /\barfur ?grok\b/.test(q)
+  const fromArfur = /\barfur ?grok\b/.test(typed)
   const feedPeople = new Map<string, string>()
   if (fromArfur) {
-    const words = q
+    const words = typed
       .replace(
         /\barfur ?grok\b|\b(posts?|reported|mentioned|moves?|tweets?|about|tracking|signals?|by|who|has|on|everyone|people)\b/g,
         ' '
@@ -98,27 +238,77 @@ export async function search(
         feedPeople.set(l.person, 'Unverified · ' + l.text)
   }
   const program =
-    /\bparadigm\b/.test(q) && /\b(fellows?|fellowship|participants?|list|cohort|2026)\b/.test(q)
-  const fullList = /\blist\b/.test(q)
-  const year = q.match(/\b20\d\d\b/)?.[0]
+    /\bparadigm\b/.test(typed) &&
+    /\b(fellows?|fellowship|participants?|list|cohort|2026)\b/.test(typed)
+  const fullList = /\blist\b/.test(typed)
+  const year = typed.match(/\b20\d\d\b/)?.[0]
   const builderKey = program
     ? 'paradigm'
-    : /\bjmail\b/.test(q)
+    : /\bjmail\b/.test(typed)
       ? 'jmail'
-      : /\bmacro ?grants\b/.test(q)
+      : /\bmacro ?grants\b/.test(typed)
         ? 'macro'
         : undefined
-  const intent = store.companies.intent(fromArfur ? '' : q)
-  const groups = intent.names.map((name) => store.companies.groups.get(name)!)
+  // Resolve the person's name before looking for employer aliases in the rest.
+  const relation = !fromArfur
+    ? /\b(?:alongside|collaborated with|co ?authors? of|co ?authored with|collaborators of|team of|worked with) (.+?)(?: (?:at|from|in|for) (.+))?$/.exec(
+        typed
+      )
+    : null
   const org = params.org ? store.companies.matches(params.org) : undefined
   const orgFilter = params.org && norm(params.org)
+  const team = orgFilter ? store.companies.aliases.get(orgFilter) : undefined
+  const ids = params.ids ? new Set(params.ids) : null
+  const inScope = (i: number) => {
+    const r = store.rows[i]
+    return (
+      (!ids || ids.has(r.id)) &&
+      (!sector || r.sectors.includes(sector)) &&
+      (!params.only || (sector ? r.shaper.includes(sector) : r.shaper.length > 0)) &&
+      (!params.outside || !(sector ? r.shaper.includes(sector) : r.shaper.length)) &&
+      (!params.kind || r.kind === params.kind) &&
+      (!orgFilter ||
+        (org
+          ? org.has(r.id)
+          : norm(r.org) === orgFilter ||
+            !!r.builder?.orgAliases?.some((alias) => norm(alias) === orgFilter))) &&
+      (!params.skill ||
+        r.skills.some((skill) => skill.toLowerCase() === params.skill!.toLowerCase()))
+    )
+  }
+  const filtered =
+    ids || sector || params.only || params.outside || params.kind || orgFilter || params.skill
+  const view =
+    typed &&
+    !fromArfur &&
+    !builderKey &&
+    !relation &&
+    !olympiadIntent(typed) &&
+    !raw.startsWith('@')
+      ? searchIndex(store, filtered ? inScope : undefined)
+      : undefined
+  // Correct a company and a role together before parsing company aliases.
+  // An exact workspace name still wins, even when it has no public profile.
+  const display =
+    view && !params.literal && !store.names.includes(typed) ? resolveQuery(view.index, raw) : raw
+  const q = norm(display)
+  const resolved = q !== typed ? display : undefined
+  const fullName = !!view && q.includes(' ') && store.names.includes(q)
+  const context = relation ? (q.slice(0, relation.index) + (relation[2] || '')).trim() : q
+  const investor = investorIntent(q, store.catalog.companies || [], team)
+  // The shared parser already scopes literal phrases such as “check deposits”
+  // to any explicit employer. Their individual words are not company filters.
+  const intent = store.companies.intent(
+    fromArfur || fullName || (view && investor?.literal) ? '' : context
+  )
+  const groups = intent.names.map((name) => store.companies.groups.get(name)!)
   const scoped = groups.length
     ? intent.rest.replace(
         /\b(or|team|staff|employees|employee|alumni|company|members|member)\b/g,
         ' '
       )
-    : q
-  let rawQuery = (
+    : context
+  const rawQuery = (
     fromArfur
       ? ''
       : program
@@ -133,24 +323,25 @@ export async function search(
             )
           : scoped
   )
+    .replace(/\b(?:made |making )?(?:substantial |significant )?contributions to\b/g, ' ')
     .replace(/open source/g, 'opensource')
     .replace(/competitive (?:programming|programmers?)\b/g, 'competitivecoding')
     .replace(/machine learning/g, 'ml')
     .replace(/reinforcement learning/g, 'rl')
     .replace(/artificial intelligence/g, 'ai')
-  const relation =
-    /(?:alongside|collaborated with|co authors? of|coauthors? of|collaborators of|team of|worked with) (.+)$/.exec(
-      q
-    )
   const linked = new Map<number, string>()
   if (relation) {
-    const index = store.names.findIndex((n) => n === relation[1] || relation[1].startsWith(n + ' '))
+    const index = store.names.indexOf(relation[1])
     if (index >= 0) {
       const root = store.rows[index]
-      for (const b of store.profile(root.id).branches)
+      const coauthors = /^co ?author/.test(relation[0])
+      const team = relation[0].startsWith('team of ')
+      for (const b of store.profile(root.id).branches) {
+        if (coauthors && b.kind !== 'Paper') continue
+        if (!team && b.kind !== 'Paper' && b.kind !== 'Project') continue
         for (const other of b.people)
           linked.set(store.ids.get(other.id)!, b.title + ' · ' + root.name)
-      rawQuery = rawQuery.split(relation[0])[0]
+      }
     }
   }
   const competition = olympiadIntent(rawQuery)
@@ -163,7 +354,6 @@ export async function search(
   const terms = [...new Set(normalized.split(' ').filter((x) => x && !filler.has(x)))].slice(0, 14)
   const exact = terms.map((t) => concepts[t] || [t])
   const hard = terms.map((t, i) => (required.has(t) || t === 'rl' ? i : -1)).filter((i) => i >= 0)
-  const ids = params.ids ? new Set(params.ids) : null
   const allowed = (i: number) => {
     const r = store.rows[i]
     return (
@@ -178,25 +368,39 @@ export async function search(
                 (fullList || (!!l.confirmation && (!year || !l.yearUnspecified)))))
         )) &&
       (!relation || linked.has(i)) &&
-      (!ids || ids.has(r.id)) &&
-      (!sector || r.sectors.includes(sector)) &&
-      (!params.only || (sector ? r.shaper.includes(sector) : r.shaper.length > 0)) &&
-      (!params.outside || !(sector ? r.shaper.includes(sector) : r.shaper.length)) &&
-      (!params.kind || r.kind === params.kind) &&
-      (!orgFilter ||
-        (org
-          ? org.has(r.id)
-          : norm(r.org) === orgFilter ||
-            r.builder?.orgAliases?.some((alias) => norm(alias) === orgFilter))) &&
+      inScope(i) &&
       (!groups.length ||
         (intent.all
           ? groups.every((group) => group.has(r.id))
-          : groups.some((group) => group.has(r.id)))) &&
-      (!params.skill || r.skills.includes(params.skill))
+          : groups.some((group) => group.has(r.id))))
     )
   }
+  const company = groups.length === 1 && !intent.rest ? groups[0] : undefined
+  // A descriptive question can span several terms without identifying a
+  // topic. A recognized company and skill must always share one citation.
+  const contextual =
+    investor &&
+    !investor.literal &&
+    !investor.org &&
+    !investor.key &&
+    investor.words.length &&
+    /\b(?:who|whose)\b/.test(q)
+  const useDirectory =
+    view &&
+    !competition &&
+    (company ||
+      (groups.length <= 1 &&
+        investor &&
+        !contextual &&
+        !store.names.includes(q) &&
+        !(investor.org && !investor.key && !investor.role && store.names.includes(investor.rest))))
+  const shared =
+    useDirectory && view
+      ? searchDirectory(view.index, q, '', team, '', undefined, undefined, true)
+      : undefined
+  const textSearch = !shared && !fullName && terms.length > 0
   const fts = new Map<number, number>()
-  if (terms.length) {
+  if (textSearch) {
     const expr = [...new Set(exact.flat())].map((t) => '"' + t + '"*').join(' OR ')
     const hits = store.db
       .prepare('SELECT rowid FROM lookup WHERE lookup MATCH ? ORDER BY rank')
@@ -204,11 +408,19 @@ export async function search(
     hits.forEach((h, i) => fts.set(h.rowid - 1, 1 / (1 + i / 100)))
   }
   const vectors = store.vectors
-  const near = terms.length
+  const snapshot = store.rows
+  const near = textSearch
     ? await vectors.query(terms.map((t, i) => (concepts[t] ? exact[i][0] : t)).join(' '))
     : new Map<number, number>()
-  const candidates = terms.length ? new Set([...fts.keys(), ...near.keys()]) : null
-  const results: { i: number; score: number; match?: string }[] = []
+  // A rebuild can reassign every FTS and vector position while the query is in flight.
+  if (snapshot !== store.rows) return store.search(params)
+  const results: {
+    i: number
+    score: number
+    match?: string
+    missing?: string[]
+    credit?: PublicCredit
+  }[] = []
   const test = (i: number) => {
     if (!allowed(i)) return
     const r = store.rows[i]
@@ -238,11 +450,17 @@ export async function search(
     }
     const text = store.docs[i],
       tokenText = ' ' + text + ' '
-    const matched = exact.map((alts) =>
-      alts.find(
-        (t) => tokenText.includes(' ' + t + ' ') || (t.length >= 4 && tokenText.includes(' ' + t))
+    // A surname cannot satisfy a programming-language constraint. Preserve
+    // full-name lookups and test language terms against the work itself.
+    const matched = exact.map((alts, position) => {
+      const body =
+        !fullName && /^(?:rustc?|python|javascript|typescript|c\+\+)$/.test(terms[position])
+          ? ' ' + text.slice(store.names[i].length).trimStart() + ' '
+          : tokenText
+      return alts.find(
+        (t) => body.includes(' ' + t + ' ') || (t.length >= 4 && body.includes(' ' + t))
       )
-    )
+    })
     if (
       hard.some((k) => !matched[k]) ||
       (q.includes('ai data') && !tokenText.includes(' ai data '))
@@ -278,6 +496,10 @@ export async function search(
     results.push({
       i,
       score,
+      missing:
+        terms.length > 1 && n < terms.length && !store.names[i].includes(q) && norm(r.org) !== q
+          ? terms.filter((_, k) => !matched[k])
+          : undefined,
       match:
         linked.get(i) ||
         award(i)?.detail ||
@@ -285,14 +507,35 @@ export async function search(
         (n ? r.reason : 'Related work · ' + r.reason),
     })
   }
-  if (candidates) for (const i of candidates) test(i)
-  else for (let i = 0; i < store.rows.length; i++) test(i)
-  let suggestion: string | undefined
+  if (fullName) {
+    store.names.forEach((name, i) => {
+      if (name === q && allowed(i)) results.push({ i, score: 0, match: store.rows[i].reason })
+    })
+  } else if (shared && view) {
+    const roster = company && new Set(company.keys())
+    for (const { p, work } of shared.rows) {
+      const i = view.positions.get(p.id)
+      if (i === undefined || !allowed(i)) continue
+      roster?.delete(store.rows[i].id)
+      results.push({ i, score: 0, credit: work })
+    }
+    // Keep members whose only affiliation was edited or lacks a public citation.
+    if (roster)
+      for (const id of roster) {
+        const i = store.ids.get(id)
+        if (i !== undefined && allowed(i)) results.push({ i, score: -1, match: intent.names[0] })
+      }
+  } else if (textSearch) {
+    for (const i of new Set([...fts.keys(), ...near.keys()])) test(i)
+  } else for (let i = 0; i < store.rows.length; i++) test(i)
+  let suggestion = resolved
   if (
+    textSearch &&
+    !params.literal &&
+    !resolved &&
     q.length >= 4 &&
     !relation &&
     terms.length <= 4 &&
-    terms.length > 0 &&
     !hard.length &&
     !results.some((r) => r.score >= 18)
   ) {
@@ -316,6 +559,7 @@ export async function search(
         if (item) {
           if (score > item.score) {
             item.score = score
+            item.missing = undefined
             if (d) item.match = match
           }
         } else results.push({ i, score, match: d ? match : store.rows[i].reason })
@@ -336,7 +580,7 @@ export async function search(
           ? key(b).count - key(a).count
           : params.sort === 'Newest'
             ? key(b).latest.localeCompare(key(a).latest)
-            : b.score - a.score
+            : Number(!!a.missing) - Number(!!b.missing) || b.score - a.score
   )
   if (params.group && params.group !== 'None') {
     const field = (r: Row) =>
@@ -345,7 +589,34 @@ export async function search(
   }
   const rows: Row[] = results
     .slice(start, start + limit)
-    .map(({ i, match }) => ({ ...store.rows[i], match }))
+    .map(({ i, match: textMatch, missing, credit }) => {
+      const p = store.people[i]
+      const match = credit ? matchingCredit(p, credit) : textMatch
+      const work = workPreview(p, match, credit)
+      // The role and organization already appear in their own columns.
+      const inventor =
+        !credit &&
+        p.claims.some(
+          (c) =>
+            c.role === 'Named inventor' && c.detail === match && c.source !== 'Manual correction'
+        )
+      return {
+        ...store.rows[i],
+        match: inventor && work ? work : match,
+        missing,
+        workPreview: work,
+      }
+    })
+  const guide =
+    view &&
+    !start &&
+    !contextual &&
+    !params.literal &&
+    groups.length <= 1 &&
+    typed.length >= 2 &&
+    !fullName
+      ? view.index
+      : undefined
   return {
     rows,
     total: results.length,
@@ -366,6 +637,14 @@ export async function search(
           ? [...terms, 'With ' + relation[1]]
           : [...intent.names, ...terms],
     suggestion,
+    resolved,
+    completions: guide
+      ? optionsFor(searchChoices(guide, raw, { team }), store, inScope, team)
+      : undefined,
+    alternatives:
+      guide && !results.length
+        ? optionsFor(alternatives(guide, display, { team }), store, inScope, team)
+        : undefined,
     ms: Math.round((performance.now() - now) * 10) / 10,
     semantic: vectors.enabled,
   }

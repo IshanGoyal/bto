@@ -31,23 +31,18 @@ export function ProfilePicture({ src, size }: { src?: string; size?: number }) {
   )
 }
 
-export function PhotoCredit({ photo }: { photo: ProfilePhoto }) {
-  const host = new URL(photo.src).hostname.replace(/^www\./, '')
+export function PhotoCredit({ photo }: { photo?: ProfilePhoto }) {
+  if (!photo?.creator || !photo.license) return null
   return (
-    <>
-      {photo.creator ? 'Photo by ' + photo.creator + ' · ' : 'Profile picture · '}
+    <small className="photo-attribution">
+      Photo by{' '}
       <a href={photo.src} target="_blank" rel="noreferrer">
-        {host}
+        {photo.creator}
       </a>
-      {photo.license && (
-        <>
-          {' '}
-          ·{' '}
-          <a href={photo.license} target="_blank" rel="noreferrer">
-            License
-          </a>
-        </>
-      )}
-    </>
+      {' · '}
+      <a href={photo.license} target="_blank" rel="noreferrer">
+        License
+      </a>
+    </small>
   )
 }

@@ -22,8 +22,7 @@
 .access h1 {
   font-size: 42px;
 }
-.access p,
-.daily p {
+.access p {
   color: #51647a;
   line-height: 1.6;
   margin: 8px 0 15px;
@@ -52,72 +51,6 @@
 .access [role='alert'] {
   color: #a44328;
 }
-.daily .eyebrow {
-  color: var(--blue);
-  margin-bottom: 11px;
-}
-.daily .page-title {
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.brief-grid {
-  display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: clamp(18px, 4vw, 56px);
-  padding-top: 9px;
-}
-.brief-grid section,
-.daily details {
-  border-top: 1px solid var(--line);
-  padding: 20px 0 26px;
-}
-.brief-grid article {
-  border-top: 1px solid #e6edf4;
-  padding: 17px 0;
-}
-.brief-person,
-.brief-item,
-.brief-links,
-.brief-alerts {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.brief-person {
-  width: 100%;
-  flex-wrap: wrap;
-  font-size: 16px;
-  gap: 6px;
-  text-align: left;
-}
-.brief-person span,
-.brief-item small {
-  font-size: 12px;
-  color: var(--muted);
-}
-.brief-person svg {
-  margin-left: auto;
-}
-.brief-item {
-  padding: 10px 0;
-  font-size: 13px;
-  border-bottom: 1px solid #edf1f5;
-}
-.brief-item small {
-  flex: 0 0 72px;
-}
-.brief-item button {
-  text-align: left;
-  flex: 1;
-}
-.brief-item a {
-  margin-left: auto;
-}
-.brief-links {
-  margin-top: 9px;
-}
-.brief-item button:hover,
-.brief-person:hover,
 .intro-line button,
 .daily summary {
   color: var(--blue);
@@ -129,8 +62,73 @@
   font-size: 13px;
   border-left: 2px solid var(--blue);
   margin: 8px 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.intro-line strong {
+  display: block;
+  color: #51647a;
+  font-size: 12px;
+  font-weight: 550;
+}
+.intro-line button {
+  white-space: normal;
+  text-align: left;
+  font-weight: 550;
+}
+.intro-line a {
+  color: #445d76;
+}
+.intro-line a:hover,
+.intro-line button:hover {
+  text-decoration: underline;
+}
+.intro-line svg.lucide {
+  display: inline;
+  vertical-align: -2px;
+  width: 13px;
+  height: 13px;
+}
+.credit-pair,
+.credit-path {
+  margin: 6px 0 0;
+}
+.credit-path {
+  padding: 0;
+  list-style: none;
+}
+.credit-path li {
+  position: relative;
+  padding-left: 17px;
+}
+.credit-path li::before {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #6c93c0;
+  background: white;
+  border-radius: 50%;
+  top: 6px;
+  left: 0;
+}
+.credit-path li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  bottom: -6px;
+  left: 3px;
+  border-left: 1px solid #acc5df;
+}
+.credit-path a {
+  display: block;
+  padding: 3px 0 8px;
 }
 .brief-alerts {
+  display: flex;
+  align-items: center;
+  margin-top: 20px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 @media (max-width: 830px) {
@@ -171,9 +169,6 @@
   }
   .app {
     padding-top: env(safe-area-inset-top);
-  }
-  .brief-grid {
-    display: block;
   }
   .daily h1 {
     font-size: 36px;
@@ -225,9 +220,6 @@
   }
   .step-tools small {
     display: none;
-  }
-  .brief-item {
-    gap: 5px;
   }
   .drawer .dialog-top {
     padding-inline: 9px;

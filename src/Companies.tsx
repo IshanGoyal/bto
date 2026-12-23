@@ -1,3 +1,4 @@
+import { companyTopic } from './investor'
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, ArrowLeft, Bookmark, ChevronRight, Search, X, Table2 } from 'lucide-react'
 import { api, Avatar, count, when } from './shared'
@@ -6,20 +7,14 @@ import type { CompanyList, CompanyPerson, Connection, Saved, Stats } from './typ
 import './companies.css'
 
 const changes: Record<string, [string, string]> = {
-  Cursor: [
-    'Cursor joined SpaceX. Check individual roles after the transition.',
-    'https://cursor.com/blog/joining-spacex',
-  ],
-  xAI: [
-    'SpaceX acquired xAI. Public profiles may still use the original team name.',
-    'https://new.spacex.com/updates',
-  ],
+  Cursor: ['Cursor joined SpaceX.', 'https://cursor.com/blog/joining-spacex'],
+  xAI: ['SpaceX acquired xAI.', 'https://new.spacex.com/updates'],
   'World Labs': [
-    'AMD acquired World Labs. Older profiles are historical. Two people report roles at AMD.',
-    'https://www.amd.com/en/corporate/leadership/fei-fei-li.html',
+    'AMD acquired World Labs on November 16, 2026.',
+    'https://newsroom.amd.com/news/amd-completes-acquisition-world-labs/',
   ],
   Groq: [
-    'Part of the team moved to NVIDIA. Earlier chip research is excluded from meeting picks.',
+    'Part of the team moved to NVIDIA.',
     'https://groq.com/newsroom/groq-and-nvidia-enter-non-exclusive-inference-technology-licensing-agreement-to-accelerate-ai-inference-at-global-scale',
   ],
 }
@@ -65,7 +60,8 @@ export function Companies({
   const matches = info.companies.filter(
     (c) =>
       (!sector || c.sector === sector) &&
-      normalize([c.name, c.focus, ...c.aliases].join(' ')).includes(normalize(filter))
+      (companyTopic(filter, c) ??
+        normalize([c.name, c.focus, ...c.aliases].join(' ')).includes(normalize(filter)))
   )
   const active = matches.find((c) => c.name === company) || matches[0]
   const sectors = stats.sectors.filter((s) => info.companies.some((c) => c.sector === s.id))
@@ -169,6 +165,7 @@ function CompanyDetail({
   const [people, setPeople] = useState<CompanyPerson[]>()
   const [tab, choose] = useState<'Meet' | 'Check' | 'Current' | 'All'>('Meet')
   const [evidence, setEvidence] = useState<Connection | 'All'>('All')
+  const [basis, setBasis] = useState('')
   const [query, setQuery] = useState('')
   const [contributors, setContributors] = useState(false)
   const [short, setShort] = useState(false)
@@ -184,6 +181,13 @@ function CompanyDetail({
       })
     return () => ac.abort()
   }, [active.name])
+  const reasons = new Map<string, number>()
+  if (tab === 'Check')
+    for (const { meeting } of people ?? []) {
+      if (!meeting?.rank || directRole(meeting)) continue
+      const label = roleLabel[meeting.status]
+      reasons.set(label, (reasons.get(label) ?? 0) + 1)
+    }
   const rows = people?.filter(
     (p) =>
       (tab === 'Meet'
@@ -193,6 +197,7 @@ function CompanyDetail({
           : tab === 'Current'
             ? directRole(p.meeting)
             : evidence === 'All' || p.connection === evidence) &&
+      (tab !== 'Check' || !basis || (p.meeting && roleLabel[p.meeting.status] === basis)) &&
       (tab !== 'Check' || !short || p.meeting?.custom) &&
       (!query ||
         normalize(
@@ -200,7 +205,7 @@ function CompanyDetail({
             p.name,
             p.meeting?.role,
             p.meeting?.built,
-            p.meeting?.why,
+            p.meeting?.custom ? p.meeting.why : undefined,
             p.evidence.role,
             p.evidence.title,
             p.meeting && roleLabel[p.meeting.status],
@@ -214,6 +219,7 @@ function CompanyDetail({
     choose(to)
     more(20)
     setEvidence('All')
+    setBasis('')
   }
   const update = changes[active.name]
   return (
@@ -221,7 +227,9 @@ function CompanyDetail({
       <button className="company-back text" onClick={back}>
         <ArrowLeft /> Companies
       </button>
-      <div className="eyebrow">{frontier}</div>
+      <div className="eyebrow">
+        {frontier} · As of {when(captured)}
+      </div>
       <div className="company-heading">
         <h1>{active.name}</h1>
         <button className="outline" onClick={() => explore(active.name)}>
@@ -262,6 +270,23 @@ function CompanyDetail({
             }}
           />
         </label>
+        {tab === 'Check' && reasons.size > 1 && (
+          <select
+            aria-label="Affiliation evidence"
+            value={basis}
+            onChange={(e) => {
+              setBasis(e.target.value)
+              more(20)
+            }}
+          >
+            <option value="">All evidence</option>
+            {[...reasons].map(([label, total]) => (
+              <option key={label} value={label}>
+                {label} ({total})
+              </option>
+            ))}
+          </select>
+        )}
         {tab === 'All' && (
           <select
             aria-label="Connection type"
@@ -311,43 +336,20 @@ function CompanyDetail({
         )}
         <small>{rows ? count(rows.length) + ' matching' : ''}</small>
       </div>
-      <details className="company-guide">
-        <summary>How to read these connections</summary>
-        <p>
-          Direct roles come from the company’s team pages or a person’s own present-tense profile.
-          Some pages are undated. Titles can come from a separate directory. A listed role can be a
-          part-time research affiliation. Check before reaching out.
-        </p>
-        <p>
-          Who to meet requires a direct role source and public work. Verify first includes indexed
-          profile excerpts, dated roles, directory entries and work credits. Career work may predate
-          the role. Authors and inventors share credit. A paper, patent or directory entry alone
-          cannot establish employment. Founder theses are investment hypotheses. No one is presumed
-          to be leaving or starting a company.
-        </p>
-        <p>
-          In Verify first, select Individual notes for tailored investment questions. The remaining
-          prompts are matched to a project topic or team focus. All profiles includes founders,
-          earlier affiliations and outside collaborators. The source filter counts distinct links
-          tied to the team. Snapshot collected {when(captured)}.
-        </p>
-      </details>
       {error ? (
         <p className="blank">{error}</p>
       ) : !rows ? (
         <p className="blank">Loading profiles…</p>
       ) : (tab === 'Current' && !active.current) || (tab === 'Meet' && !active.shortlist) ? (
         <p className="blank">
-          {tab === 'Meet'
-            ? 'No one here has both a direct role source and a shortlisted project.'
-            : 'No current role confirmed by a company or personal profile.'}{' '}
+          {tab === 'Meet' ? 'No shortlisted profiles with confirmed roles.' : 'No confirmed roles.'}{' '}
           <button className="text" onClick={() => changeTab('Check')}>
             See leads to verify
           </button>
         </p>
       ) : tab === 'Check' && active.meetings === active.shortlist ? (
         <p className="blank">
-          All shortlisted people have direct role sources.{' '}
+          No roles to verify.{' '}
           <button className="text" onClick={() => changeTab('Meet')}>
             See who to meet
           </button>
@@ -370,29 +372,20 @@ function CompanyDetail({
         </p>
       ) : (
         <>
-          {rows.slice(0, limit).map((p, i) => {
+          {tab === 'Check' && (
+            <p className="meeting-caption">
+              {active.name === 'World Labs'
+                ? 'Select “Now at AMD” for confirmed moves.'
+                : 'Current roles for these people are unconfirmed.'}
+            </p>
+          )}
+          {rows.slice(0, limit).map((p) => {
             const c = p.evidence,
               m = p.meeting,
               expanded = m && tab !== 'All',
               pinned = !!saved.marks[p.id]?.pinned
             return (
               <div key={p.id}>
-                {tab === 'Meet' && i === 0 && (
-                  <h2 className="meeting-group">
-                    Reported by the company or individual <span>{rows.length}</span>
-                  </h2>
-                )}
-                {tab === 'Check' && i === 0 && (
-                  <>
-                    <h2 className="meeting-group verify">
-                      Verify affiliation first <span>{rows.length - i}</span>
-                    </h2>
-                    <p className="meeting-caption">
-                      Profile excerpts, directories and past work can be out of date. Current
-                      employment at {active.name} is unconfirmed.
-                    </p>
-                  </>
-                )}
                 <article className={'company-person' + (expanded ? ' has-meeting' : '')}>
                   <button
                     className="company-identity"
@@ -417,21 +410,12 @@ function CompanyDetail({
                   <div className="company-work">
                     {expanded && m ? (
                       <>
-                        <p className="work-note">
-                          {m.built ||
-                            'The profile lists a role. A specific project still needs verification.'}
-                        </p>
-                        {m.why && (
-                          <p className="meeting-note">
-                            <strong>
-                              {m.custom
-                                ? directRole(m)
-                                  ? 'Founder thesis'
-                                  : 'Why meet'
-                                : 'Question to test'}
-                            </strong>{' '}
-                            {m.why}
-                          </p>
+                        {m.built && <p className="work-note">{m.built}</p>}
+                        {m.custom && m.why && (
+                          <details className="meeting-note">
+                            <summary>Individual note</summary>
+                            <p>{m.why}</p>
+                          </details>
                         )}
                         <div>
                           <a href={m.proof} target="_blank" rel="noreferrer">

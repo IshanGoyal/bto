@@ -2,7 +2,7 @@ import { load } from 'cheerio'
 import type { Store } from './store'
 import { norm } from './companies'
 import type { RoleCheck } from './brief'
-import { dateInLA } from './brief'
+import { dateInLA } from '../src/daily'
 import { createHash } from 'node:crypto'
 import type { Lead } from '../src/types'
 
@@ -15,8 +15,13 @@ export function checkText(html: string, name: string, company: string, aliases: 
 }
 export async function monitor(
   s: Store,
-  now = new Date(),
-  read = async (url: string) => fetch(url, { signal: AbortSignal.timeout(6000), redirect: 'error' })
+  now: Date,
+  deadline: AbortSignal,
+  read = async (url: string) =>
+    fetch(url, {
+      signal: AbortSignal.any([deadline, AbortSignal.timeout(6000)]),
+      redirect: 'error',
+    })
 ) {
   // Only check curated evidence URLs. Never fetch edits, user-entered URLs or redirects.
   const checks: RoleCheck[] = []
@@ -48,7 +53,7 @@ export async function monitor(
     for (let c = companies.shift(); c; c = companies.shift()) {
       const group = s.companies.roster(c.name).filter((p) => {
         const m = original.get(p.id)?.meetings?.[c!.name]
-        if (!m?.rank || m.proof !== p.meeting?.proof) return false
+        if (!m?.rank || m.proof !== p.meeting?.proof || !URL.canParse(m.proof)) return false
         const u = new URL(m.proof)
         return (
           u.protocol === 'https:' &&
@@ -71,30 +76,27 @@ export async function monitor(
     }
   }
   await Promise.all(Array.from({ length: 5 }, run))
-  s.put(
-    'role-checks',
-    checks.sort((a, b) => a.company.localeCompare(b.company))
-  )
+  checks.sort((a, b) => a.company.localeCompare(b.company))
   // Capture new public company directory entries only after establishing the baseline.
   const pages = [
     'https://yc-oss.github.io/api/companies/all.json',
     'https://news.ycombinator.com/showrss',
   ]
   const unavailable: string[] = []
-  const before = new Set(s.saved().leads.map((l) => l.id))
-  const record = (text: string, url: string) => {
-    const id = 'launch-' + createHash('sha256').update(url).digest('hex').slice(0, 24)
-    if (before.has(id)) return
-    const tip: Lead = {
-      id,
+  const successful: string[] = []
+  const tips: Lead[] = []
+  let ycIds: number[] | undefined
+  let ycCompanies: unknown[] | undefined
+  const record = (text: string, url: string, published?: string) => {
+    tips.push({
+      id: 'launch-' + createHash('sha256').update(url).digest('hex').slice(0, 24),
+      published,
       text: text.slice(0, 300),
       url,
       notice: true,
       observed: now.toISOString(),
       status: 'open',
-    }
-    s.event(tip)
-    before.add(id)
+    })
   }
   try {
     const result = await read(pages[0])
@@ -105,11 +107,20 @@ export async function monitor(
       slug: string
       one_liner?: string
     }[]
-    if (!Array.isArray(list) || list.length < 1000) throw Error()
+    if (!Array.isArray(list)) throw Error()
+    const entries = list.filter(
+      (row) =>
+        Number.isInteger(row?.id) &&
+        typeof row.name === 'string' &&
+        row.name &&
+        typeof row.slug === 'string' &&
+        /^[a-z0-9-]+$/.test(row.slug)
+    )
+    if (entries.length < 1000) throw Error()
+    ycCompanies = entries
     const known = s.get<number[]>('yc-ids', [])
     const ids = new Set(known)
-    for (const row of list) {
-      if (!Number.isInteger(row.id) || !row.name || !/^[a-z0-9-]+$/.test(row.slug)) continue
+    for (const row of entries) {
       if (known.length && !ids.has(row.id))
         record(
           'New YC startup listing · ' + row.name + ' · ' + (row.one_liner || row.slug),
@@ -117,7 +128,8 @@ export async function monitor(
         )
       ids.add(row.id)
     }
-    s.put('yc-ids', [...ids])
+    ycIds = [...ids]
+    successful.push('YC directory')
   } catch {
     unavailable.push('YC directory')
   }
@@ -129,7 +141,8 @@ export async function monitor(
     $('item').each((_, el) => {
       const title = $(el).find('title').text()
       const link = $(el).find('comments').text()
-      const age = +now - Date.parse($(el).find('pubDate').text())
+      const published = Date.parse($(el).find('pubDate').text())
+      const age = +now - published
       if (
         age >= 0 &&
         age < 3 * 86400000 &&
@@ -138,10 +151,11 @@ export async function monitor(
           title
         )
       )
-        record('Launch lead · ' + title, link)
+        record('Launch lead · ' + title, link, new Date(published).toISOString())
     })
+    successful.push('Show HN')
   } catch {
     unavailable.push('Show HN')
   }
-  return { checks, unavailable }
+  return { checks, unavailable, successful, tips, ycIds, ycCompanies }
 }

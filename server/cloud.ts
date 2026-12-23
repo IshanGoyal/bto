@@ -6,9 +6,9 @@ import { Store } from './store'
 import { snapshot, initialState, hydrate, type Snapshot } from './snapshot'
 import { dispatch } from './api'
 import { refresh } from './refresh'
-import { monitor } from './watch'
 import { authorized, login, sessionCookie, same } from './auth'
-import { dateInLA } from './brief'
+import { dateInLA } from '../src/daily'
+import { publicFeed } from './public-work'
 
 const stateKey = 'workspace/state-v1.gz'
 export type Persistence = {
@@ -49,7 +49,10 @@ const blob: Persistence = {
       contentType: 'application/gzip',
     })
     const copy = await get(saved.pathname, { access: 'private', useCache: false })
-    if (!copy?.stream || !bytes.equals(Buffer.from(await new Response(copy.stream).arrayBuffer()))) {
+    if (
+      !copy?.stream ||
+      !bytes.equals(Buffer.from(await new Response(copy.stream).arrayBuffer()))
+    ) {
       throw Error('Backup could not be read back')
     }
   },
@@ -136,12 +139,22 @@ export class Workspace {
     this.queue = task.catch(() => {})
     return task
   }
-  async runDaily() {
+  async runDaily(): Promise<
+    | { running: true }
+    | { checked: number; added: number; tips: number; verifiedAt: string; errors: number }
+  > {
     const state = await this.access((s) => {
       const old = s.get<any>('refresh', null)
       if (old?.running && Date.now() - Date.parse(old.started) < 600000) return null
       const before = snapshot(s)
-      s.put('refresh', { running: true, started: new Date().toISOString(), checked: 0, errors: [] })
+      s.put('refresh', {
+        running: true,
+        started: new Date().toISOString(),
+        checked: 0,
+        errors: [],
+        lastSuccess: old?.lastSuccess ?? (old?.checked ? old.finished : undefined),
+        sourceSuccess: old?.sourceSuccess,
+      })
       return before
     }, true)
     if (!state) return { running: true }
@@ -150,17 +163,16 @@ export class Workspace {
       hydrate(job, state)
       // The cloud lock above has been acquired. Don't let a stale local
       // refresh flag on this isolated copy cause the worker to skip the run.
-      job.put('refresh', null)
-      const [report, extra] = await Promise.all([refresh(job, undefined, 150), monitor(job)])
-      report.errors.push(...extra.unavailable)
-      report.roles = extra.checks.length
+      job.put('refresh', { ...job.get('refresh', {}), running: false })
+      const report = await refresh(job, undefined, 150)
       const changes = snapshot(job)
       const oldEvents = new Map(state.events.map((l) => [l.id, JSON.stringify(l)]))
       const devices = await this.access((s) => {
         // Carry over only research changes. Saves and dismissals can arrive while we poll.
-        for (const key of ['fresh', 'signal-feed', 'cursors', 'role-checks', 'yc-ids'])
+        for (const key of ['fresh', 'signal-feed', 'cursors', 'role-checks', 'yc-ids', 'formation'])
           if (key in changes.personal) s.put(key, changes.personal[key])
         for (const l of changes.events) {
+          if (JSON.stringify(l) === oldEvents.get(l.id)) continue
           const current = s.db.prepare('SELECT value FROM events WHERE id=?').get(l.id) as
             { value: string } | undefined
           if (current?.value === oldEvents.get(l.id)) s.event(l)
@@ -188,7 +200,10 @@ export class Workspace {
             ...s.get<any>('refresh', {}),
             finished: new Date().toISOString(),
             running: false,
-            errors: ['Refresh or backup failed. Review server logs.'],
+            errors: [
+              ...(s.get<any>('refresh', {}).errors || []),
+              'Refresh or backup failed. Review server logs.',
+            ],
           }),
         true
       )
@@ -199,7 +214,7 @@ export class Workspace {
   }
 }
 const shared = new Workspace()
-export function handler(workspace = shared) {
+export function handler(workspace = shared, feed = publicFeed) {
   return async function handle(req: IncomingMessage & { body?: any }, res: ServerResponse) {
     const reply = (code: number, body: unknown) => {
       res.statusCode = code
@@ -213,11 +228,19 @@ export function handler(workspace = shared) {
     const route = url.searchParams.get('route') || url.pathname.replace(/^\/api\/v1\//, '')
     const post = req.method === 'POST'
     try {
-      if (route === 'cron' && req.method === 'GET') {
+      if (route === 'public-work' && req.method === 'GET') {
+        const update = await feed.load()
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-if-error=86400')
+        return reply(200, update)
+      }
+      if ((route === 'cron' || route === 'public-refresh') && req.method === 'GET') {
         const key = process.env.CRON_SECRET
         if (!key || !same(req.headers.authorization || '', 'Bearer ' + key))
           return reply(401, { error: 'Private schedule' })
-        return reply(200, await workspace.runDaily())
+        return reply(
+          200,
+          route === 'public-refresh' ? await feed.refresh() : await workspace.runDaily()
+        )
       }
       if (post && (req.headers.origin !== 'https://' + host || req.headers['x-bto'] !== '1'))
         return reply(403, { error: 'Check origin' })
@@ -255,8 +278,7 @@ export function handler(workspace = shared) {
       }
       if (route === 'login' && post) {
         const token = await login(input, host)
-        if (!token)
-          return reply(401, { error: 'Use the Google account linked to this workspace.' })
+        if (!token) return reply(401, { error: 'Use the Google account linked to this workspace.' })
         res.setHeader('Set-Cookie', sessionCookie(token))
         return reply(200, { authenticated: true })
       }

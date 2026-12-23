@@ -1,9 +1,10 @@
-import { programAccounts } from './accounts'
 import { createServer } from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fork } from 'node:child_process'
 import { Store } from './store'
+import { seedDiscovery } from './seed'
+import { programAccounts } from './accounts'
 import { dispatch } from './api'
 const port = Number(process.env.PORT || 4317)
 const dev = process.argv.includes('--dev')
@@ -12,11 +13,14 @@ const vite = dev
   : null
 fs.mkdirSync('.local', { recursive: true })
 const fixtureMode = process.argv.includes('--fixture')
+const isolated = process.argv.includes('--isolated')
 const store = fixtureMode
   ? new Store((await import('../scripts/fixture')).fixture(), ':memory:')
-  : process.argv.includes('--isolated')
-    ? new Store(undefined, ':memory:')
-    : new Store()
+  : new Store(undefined, isolated ? ':memory:' : undefined, true)
+if (!fixtureMode) {
+  seedDiscovery(store)
+  store.rebuild()
+}
 if (fixtureMode) console.log('Synthetic index starting', store.people.length)
 let busy = false
 function schedule(force = false) {
@@ -109,7 +113,7 @@ const server = createServer(async (req, res) => {
         req.method || 'GET',
         input,
         raw,
-        fixtureMode ? undefined : () => schedule(true)
+        fixtureMode || isolated ? undefined : () => schedule(true)
       )
     )
   } catch (err) {
@@ -120,7 +124,7 @@ const server = createServer(async (req, res) => {
 server.listen(port, process.env.BTO_CONTAINER === '1' ? '0.0.0.0' : '127.0.0.1', () => {
   console.log('BTO · http://127.0.0.1:' + port)
   void store.warm()
-  if (!fixtureMode && !process.env.BTO_NO_REFRESH) {
+  if (!fixtureMode && !isolated && !process.env.BTO_NO_REFRESH) {
     setTimeout(schedule, 10000).unref()
     setInterval(schedule, 900000).unref()
   }

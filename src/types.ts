@@ -1,5 +1,8 @@
 export type Kind = 'Founder' | 'Leader' | 'Researcher' | 'Engineer' | 'Contributor'
 export interface Claim {
+  specialty?: string
+  roleProof?: { title: string; url: string; year?: string }
+  byline?: { position: number; authors: number }
   result?: import('./olympiads').Result
   connection?: Connection
   record?: string
@@ -18,6 +21,7 @@ export interface Claim {
   evidence?: 'Directory' | 'Publication' | 'Biography' | 'Reviewed'
 }
 export type ProfilePhoto = { path: string; creator?: string; license?: string; src: string }
+export type SocialLinks = Partial<Record<'linkedin' | 'x' | 'github', string>>
 export interface Person {
   builder?: Builder
   meetings?: Record<string, Meeting>
@@ -37,6 +41,8 @@ export type Row = Omit<Person, 'claims' | 'aliases'> & {
   skills: string[]
   count: number
   match?: string
+  missing?: string[]
+  workPreview?: string
   latest: string
 }
 export type Sector = { id: string; name: string; labels: string[]; topic: string }
@@ -52,17 +58,31 @@ export type Branch = {
 }
 export type WorkCredit = { id: string; name: string; work: string; url: string }
 export type WorkPath = WorkCredit & { via?: WorkCredit }
-export type Profile = { person: Person; branches: Branch[]; paths?: WorkPath[] }
+export type Profile = {
+  socialLinks?: SocialLinks
+  foundingSource?: string
+  readiness?: import('./founders').Readiness
+  basis?: import('./priority').FounderBasis
+  founder?: import('./founders').FounderReview
+  person: Person
+  branches: Branch[]
+  paths?: WorkPath[]
+  idea?: { why: string; works: { title: string; url: string }[] }
+}
 export type Hit = {
   rows: Row[]
   total: number
   terms: string[]
   suggestion?: string
+  resolved?: string
+  alternatives?: { q: string; count: number }[]
+  completions?: { q: string; count: number }[]
   semantic: boolean
   ms: number
 }
 export type ViewMode = 'Depth' | 'Atlas' | 'Index'
 export type Filters = {
+  literal?: boolean
   sector: string
   kind: string
   q: string
@@ -93,8 +113,21 @@ export type Lead = {
   proof?: string
   date?: string
 }
-export type Mark = { pinned?: boolean; watch?: boolean; note?: string; list?: string }
-export type Saved = { marks: Record<string, Mark>; views: Record<string, Filters>; leads: Lead[] }
+export type Mark = {
+  interestSince?: string
+  passed?: boolean
+  followUp?: string
+  pinned?: boolean
+  watch?: boolean
+  note?: string
+  list?: string
+}
+export type Saved = {
+  readUpdates?: string[]
+  marks: Record<string, Mark>
+  views: Record<string, Filters>
+  leads: Lead[]
+}
 export type Stats = {
   program?: ProgramDirectory
   backup?: string
@@ -199,10 +232,28 @@ export type Builder = {
   links: BuilderLink[]
 }
 export interface SourcesInfo {
+  lastSuccess?: string
   count: number
+  reports: number
+  notices: number
   reported?: number
+  reportedAt?: string
   checked: string
   errors?: string[]
   people: number
   latest?: string
+}
+
+// Keep an existing team suffix on the same citation when it extends
+// the reviewed title, never when the two titles disagree.
+export function sourcedTitle(credit: Pick<Claim, 'roleProof' | 'role' | 'url'>) {
+  const proof = credit.roleProof
+  if (!proof) return credit.role
+  if (
+    credit.url.replace(/\/$/, '') === proof.url.replace(/\/$/, '') &&
+    credit.role.toLowerCase().startsWith(proof.title.toLowerCase() + ', ')
+  ) {
+    return proof.title + credit.role.slice(proof.title.length)
+  }
+  return proof.title
 }

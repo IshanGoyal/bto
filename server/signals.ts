@@ -9,14 +9,18 @@ export type Post = { id: string; via: string; moves: Move[]; notice?: string; ob
 export type FeedState = {
   posts: Post[]
   reported?: number
+  reportedAt?: string
+  withdrawn?: { id: string; reply: string; correction: string }[]
   apiCursor?: string
   checked: string
+  lastSuccess?: string
   errors?: string[]
   sources?: string[]
 }
 export const timeOf = (id: string) =>
   new Date(Number(BigInt(id) >> 22n) + 1288834974657).toISOString()
 export const postUrl = (id: string) => xFeed + '/status/' + id
+const possibleCorrection = 'Possible correction · Check the original post.'
 // Keep facts as fields. Don't turn an anonymous post into a company affiliation.
 export function parsePost(id: string, body: string, via: string): Post | undefined {
   // Numeric IDs from a malformed payload may already have lost precision.
@@ -27,8 +31,8 @@ export function parsePost(id: string, body: string, via: string): Post | undefin
     .replace(/^[^\p{L}\p{N}]+/u, '')
     .replace(/\s+/g, ' ')
     .trim()
-  if (/\b(?:wrong|retract(?:ion|ed)?|correction)\b/i.test(text)) {
-    post.notice = 'Possible correction · Check the original post.'
+  if (/\b(?:wrong|retract(?:ion|ed|ing|s)?|correction)\b/i.test(text)) {
+    post.notice = possibleCorrection
     return post
   }
   const match = /^(.+?) (?:has|have) (?:left (.+?)(?: and joined (.+?))?|joined (.+?))\.?$/i.exec(
@@ -57,18 +61,34 @@ export function parsePost(id: string, body: string, via: string): Post | undefin
   if (!post.moves.length) post.notice = 'New post · Review the original for names or context.'
   return post
 }
+function savePost(posts: Map<string, Post>, next: Post) {
+  const old = posts.get(next.id)
+  // A shortened copy of a correction may only contain the original claim.
+  if (old?.notice === possibleCorrection) return
+  if (
+    !old ||
+    next.notice === possibleCorrection ||
+    (next.moves.length && (!old.moves.length || next.via === xFeed))
+  )
+    posts.set(next.id, old?.observed ? { ...next, observed: old.observed } : next)
+}
 export function parseFeed(html: string, via: string) {
   const posts = new Map<string, Post>()
   const save = (id: string, body: string) => {
     const p = parsePost(id, body, via)
-    if (p && (!posts.has(id) || p.moves.length)) posts.set(id, p)
+    if (p) savePost(posts, p)
   }
   let reported: number | undefined
   if (via === archive) {
     const raw = /\bconst\s+SNAP\s*=\s*(\[[\s\S]*?\])\s*;/.exec(html)?.[1]
     if (raw)
       for (const item of JSON.parse(raw)) {
-        if (item?.url === postUrl(item?.id) && typeof item.text === 'string') save(item.id, item.text)
+        if (
+          typeof item?.id === 'string' &&
+          item.url === postUrl(item.id) &&
+          typeof item.text === 'string'
+        )
+          save(item.id, item.text)
       }
   } else if (via === mirror) {
     // OffMedian serializes original posts URL-first, and embedded quotes text-first.
@@ -115,12 +135,16 @@ export function parseFeed(html: string, via: string) {
 }
 export const mergePosts = (...batches: Post[][]) => {
   const by = new Map<string, Post>()
-  for (const p of batches.flat()) {
-    const old = by.get(p.id)
-    if (!old || (!old.moves.length && p.moves.length) || (p.via === xFeed && p.moves.length))
-      by.set(p.id, old?.observed ? { ...p, observed: old.observed } : p)
-  }
+  for (const p of batches.flat()) savePost(by, p)
   return [...by.values()].sort((a, b) => b.id.localeCompare(a.id))
+}
+
+// A mirror or an old cloud snapshot can retain the original after a retraction.
+// Keep the correction and its audit trail without reintroducing the claim.
+export function indexedPosts(posts: Post[], withdrawn: FeedState['withdrawn']) {
+  if (!withdrawn?.length) return posts
+  const excluded = new Set(withdrawn.map((p) => p.id))
+  return posts.filter((p) => !excluded.has(p.id))
 }
 
 // Opt-in official timeline. Advance the cursor only after the entire pagination succeeds.
@@ -136,14 +160,12 @@ export async function timeline(read: (url: string) => Promise<Response>, since?:
     const r = await read(url.href)
     if (!r.ok) throw Error('X timeline unavailable')
     const result = await r.json()
-    if (
-      !result?.meta ||
-      result.errors?.length ||
-      (!Array.isArray(result.data) && !(result.data === undefined && result.meta.result_count === 0)) ||
-      (result.meta.result_count !== undefined && result.meta.result_count !== (result.data?.length ?? 0))
-    )
+    if (!result?.meta || result.errors?.length) throw Error('Incomplete X timeline')
+    const count = result.meta.result_count
+    const data = result.data === undefined && count === 0 ? [] : result.data
+    if (!Array.isArray(data) || (count !== undefined && data.length !== count))
       throw Error('Incomplete X timeline')
-    for (const tweet of result.data || []) {
+    for (const tweet of data) {
       if (tweet?.author_id !== author || typeof tweet.text !== 'string')
         throw Error('Unexpected timeline entry')
       const post = parsePost(tweet.id, tweet.text, xFeed)
@@ -152,7 +174,8 @@ export async function timeline(read: (url: string) => Promise<Response>, since?:
     }
     const token = result.meta.next_token
     if (token === undefined) return mergePosts(posts)
-    if (typeof token !== 'string' || !token || tokens.has(token)) throw Error('Incomplete X timeline')
+    if (typeof token !== 'string' || !token || tokens.has(token))
+      throw Error('Incomplete X timeline')
     tokens.add(token)
     url.searchParams.set('pagination_token', token)
   }
@@ -162,11 +185,13 @@ export async function refreshSignals(
   base: FeedState,
   read: (url: string) => Promise<Response>,
   now: string,
-  token?: string
+  token?: string,
+  deadline?: AbortSignal
 ) {
   let posts = base.posts.map((p) => (p.observed ? p : { ...p, observed: base.checked })),
     apiCursor = base.apiCursor,
-    reported = base.reported
+    reported = base.reported,
+    reportedAt = base.reportedAt ?? (base.reported ? base.checked : undefined)
   const errors: string[] = [],
     sources: string[] = []
   for (const url of [xFeed, archive, mirror]) {
@@ -178,7 +203,10 @@ export async function refreshSignals(
         posts,
         next.map((p) => ({ ...p, observed: now }))
       )
-      if (count) reported = count
+      if (count) {
+        reported = count
+        reportedAt = now
+      }
       sources.push(url)
     } catch {
       errors.push(new URL(url).host)
@@ -191,7 +219,9 @@ export async function refreshSignals(
           fetch(url, {
             headers: { Authorization: 'Bearer ' + token },
             redirect: 'error',
-            signal: AbortSignal.timeout(15000),
+            signal: deadline
+              ? AbortSignal.any([deadline, AbortSignal.timeout(15000)])
+              : AbortSignal.timeout(15000),
           }),
         apiCursor
       )
@@ -205,7 +235,20 @@ export async function refreshSignals(
       errors.push('api.x.com')
     }
   }
-  return { posts, reported, checked: now, errors, sources, apiCursor }
+  return {
+    posts: indexedPosts(posts, base.withdrawn),
+    withdrawn: base.withdrawn,
+    reported,
+    reportedAt,
+    checked: now,
+    lastSuccess: sources.length
+      ? now
+      : (base.lastSuccess ??
+        (base.sources?.length || !base.errors?.length ? base.checked : undefined)),
+    errors,
+    sources,
+    apiCursor,
+  }
 }
 export const normalizeName = (s: string) =>
   s

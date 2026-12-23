@@ -3,9 +3,6 @@ import {
   ArrowUpRight,
   ArrowLeft,
   ChevronRight,
-  Bookmark,
-  Bell,
-  Network,
   Plus,
   RefreshCw,
   Trash2,
@@ -13,11 +10,37 @@ import {
   GitMerge,
 } from 'lucide-react'
 import { PhotoCredit } from './ProfilePicture'
+import { ProfileLinks } from './ProfileLinks'
+import { FounderEvidence } from './FounderEvidence'
 import { api, Avatar, count, when, Modal } from './shared'
 import { MoveLine, sharedWork } from './Networks'
-import { directRole, roleLabel } from './types'
-import type { Filters, Lead, Mark, Profile, Row, Saved, Stats } from './types'
+import { WorkPaths } from './WorkPaths'
+import { claimDetail } from './claimDetail'
+import { dateInLA, inLibrary, citationUrl } from './daily'
+import { ProfileActions, followUpLabel } from './ProfileActions'
+import './relationships.css'
+import { roleLabel, sourcedTitle } from './types'
+import type { Claim, Filters, Lead, Mark, Profile, Row, Saved, Stats } from './types'
 export type Change = (body: any) => Promise<boolean>
+function claimEvidence(c: Claim) {
+  const caption = claimDetail(c)
+  const role = c.roleProof
+  if (!role || c.source === 'Manual correction') return { caption }
+  const sameSource = role.url.replace(/\/$/, '') === c.url.replace(/\/$/, '')
+  const dated = role.year ? role.year + ' source' : 'Undated source'
+  const label = [sourcedTitle(c), c.kind !== 'Organization' && c.org, dated, sameSource && c.source]
+    .filter(Boolean)
+    .join(' · ')
+  // The generated organization caption repeats the source line. Keep its caution
+  // and leave project credits and non-template descriptions intact.
+  const generated =
+    [role.title, c.title, role.year ? 'Source from ' + role.year : 'Undated source'].join(' · ') +
+    '. Confirm current role.'
+  return {
+    caption: c.kind === 'Organization' && caption === generated ? 'Confirm current role.' : caption,
+    proof: { url: role.url, label, sameSource },
+  }
+}
 export function Dossier({
   sequence,
   reports,
@@ -42,8 +65,9 @@ export function Dossier({
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const { person: p, branches } = profile,
     id = p.id
-  const [note, write] = useState(mark.note || ''),
-    [list, setList] = useState(mark.list || '')
+  const paper = p.claims.every((c) => c.kind === 'Paper')
+    ? p.claims.reduce((a, b) => ((a.date || '') >= (b.date || '') ? a : b))
+    : undefined
   const [details, detail] = useState(false)
   const linked = [...new Map(branches.flatMap((b) => b.people).map((p) => [p.id, p])).values()]
   const skills = Array.from(new Set(p.claims.flatMap((c) => c.skills)))
@@ -107,7 +131,7 @@ export function Dossier({
           const t = e.touches[0]
           swipe.current =
             e.touches.length === 1 &&
-            !(e.target as HTMLElement).closest('input,textarea,button,a,select')
+            !(e.target as HTMLElement).closest('input,textarea,button,a,select,label')
               ? { x: t.clientX, y: t.clientY }
               : null
         }}
@@ -131,32 +155,31 @@ export function Dossier({
         <div className="dossier-heading">
           <Avatar p={p} size={64} />
           <div>
-            <h1>{p.name}</h1>
+            <div className="profile-name">
+              <h1>{p.name}</h1>
+              <ProfileLinks name={p.name} links={profile.socialLinks} />
+            </div>
             <p>
-              {p.role} · {p.org}
+              {paper ? (
+                <>
+                  {paper.role} ·{' '}
+                  {paper.date ? 'Published ' + when(paper.date) : 'Undated publication'}
+                  {paper.org && paper.org !== 'Affiliation unlisted' && (
+                    <>
+                      <br />
+                      Publication affiliation · {paper.org}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  {p.role} · {p.org}
+                </>
+              )}
             </p>
           </div>
         </div>
-        <div className="actions">
-          <button className="primary" onClick={() => dive(id)}>
-            <Network />
-            Explore
-          </button>
-          <button
-            className="outline"
-            onClick={() => change({ action: 'mark', id, pinned: !mark.pinned })}
-          >
-            <Bookmark fill={mark.pinned ? 'currentColor' : 'none'} />
-            {mark.pinned ? 'Saved' : 'Save'}
-          </button>
-          <button
-            className={'outline ' + (mark.watch ? 'active' : '')}
-            onClick={() => change({ action: 'mark', id, watch: !mark.watch })}
-          >
-            <Bell />
-            {mark.watch ? 'Watching' : 'Watch'}
-          </button>
-        </div>
+        <ProfileActions id={id} mark={mark} change={change} dive={dive} />
         {reports.length > 0 && (
           <div className="signal-dossier">
             <span className="signal-badge">ArfurGrok · Unverified</span>
@@ -165,15 +188,17 @@ export function Dossier({
                 {l.text} {when(l.published!)} <ArrowUpRight />
               </a>
             ))}
-            <p>Reports are separate from confirmed roles. Review them in Whispers.</p>
           </div>
         )}
-        {p.claims[0].kind !== 'Report' && <div className="statement">{p.claims[0].detail}</div>}
-        {p.builder?.why && (
-          <section className="meeting-dossier">
-            <strong>Why meet</strong>
-            <p>{p.builder.why}</p>
-          </section>
+        <WorkPaths paths={profile.paths} name={p.name} open={open} />
+        {profile.readiness && (
+          <FounderEvidence
+            foundingSource={profile.foundingSource}
+            basis={profile.basis}
+            credits={p.claims}
+            readiness={profile.readiness}
+            review={profile.founder}
+          />
         )}
         {p.builder && (
           <section className="net-peers">
@@ -193,23 +218,32 @@ export function Dossier({
           <section key={company} className="meeting-dossier">
             <b>
               {company} · {roleLabel[m.status]}
-            </b>
-            {m.built && <p>{m.built}</p>}
-            {m.why && (
-              <p>
-                <strong>
-                  {m.custom ? (directRole(m) ? 'Founder thesis' : 'Why meet') : 'Question to test'}
-                </strong>{' '}
-                {m.why}
-              </p>
+            </b>{' '}
+            {m.built && !p.claims.some((c) => c.title === m.built || c.detail === m.built) && (
+              <p>{m.built}</p>
             )}
             <a href={m.proof} target="_blank" rel="noreferrer">
-              {m.status === 'Work' ? 'Credit' : 'Role source'} ↗
+              {m.status === 'Work'
+                ? 'Credit'
+                : m.workUrl === m.proof
+                  ? 'Role and work'
+                  : 'Role source'}{' '}
+              ↗
             </a>
             {m.workUrl && m.workUrl !== m.proof && (
               <a href={m.workUrl} target="_blank" rel="noreferrer">
                 View work ↗
               </a>
+            )}
+            {m.otherUrl && m.otherUrl !== m.workUrl && m.otherUrl !== m.proof && (
+              <a href={m.otherUrl} target="_blank" rel="noreferrer">
+                Second work ↗
+              </a>
+            )}
+            {m.byline && (
+              <small>
+                Author {m.byline.position} of {m.byline.authors}
+              </small>
             )}
           </section>
         ))}
@@ -223,23 +257,40 @@ export function Dossier({
         <h3 className="lined">
           Evidence <small>{p.claims.length}</small>
         </h3>
-        <p className="hint">
-          Roles reflect the cited source at the time of the work. A shared byline establishes
-          collaboration only.
-        </p>
         {p.claims
-          .map((c, i) => ({ c, i }))
+          .map((c, i) => ({
+            c,
+            i,
+            ...claimEvidence(c),
+            editable:
+              !id.startsWith('reported-') && c.kind !== 'Report' && c.kind !== 'Role change',
+          }))
           .sort((a, b) => (b.c.date || '').localeCompare(a.c.date || ''))
-          .map(({ c, i }) => (
+          .map(({ c, i, caption, proof, editable }) => (
             <div className="claim" key={i}>
               <div className="eyebrow">
-                {c.kind === 'Reports to' ? c.role : c.kind} · {c.date ? when(c.date) : 'Undated'}
+                {c.kind === 'Reports to' ? c.role : c.kind}
+                {c.date
+                  ? ' · ' + when(c.date)
+                  : proof && c.kind === 'Organization'
+                    ? ''
+                    : ' · Undated'}
               </div>
               <b>{c.title}</b>
-              <p>{c.detail}</p>
-              <a href={c.url} target="_blank" rel="noreferrer">
-                {c.source} <ArrowUpRight />
-              </a>
+              {caption && <p>{caption}</p>}
+              {proof && (
+                <a href={proof.url} target="_blank" rel="noreferrer">
+                  {proof.label} <ArrowUpRight />
+                </a>
+              )}
+              {!proof?.sameSource && (
+                <>
+                  {proof && ' · '}
+                  <a href={citationUrl(c.url)} target="_blank" rel="noreferrer">
+                    {c.source} <ArrowUpRight />
+                  </a>
+                </>
+              )}
               {c.record && c.url !== c.record && (
                 <>
                   {' '}
@@ -276,10 +327,12 @@ export function Dossier({
                         : 'Reviewed source'}{' '}
                 · {when(c.captured)}
               </small>
-              <button className="quiet edit" onClick={() => setReport(report === i ? -1 : i)}>
-                Correct
-              </button>
-              {report === i && (
+              {editable && (
+                <button className="quiet edit" onClick={() => setReport(report === i ? -1 : i)}>
+                  Correct
+                </button>
+              )}
+              {editable && report === i && (
                 <form
                   className="form"
                   onSubmit={async (e) => {
@@ -324,39 +377,12 @@ export function Dossier({
             )}
           </>
         )}
-        <h3 className="lined">Private notes</h3>
-        <div className="form">
-          <textarea
-            placeholder="Context, questions, next steps…"
-            value={note}
-            onChange={(e) => write(e.target.value)}
-          />
-          <input
-            placeholder="Shortlist name"
-            value={list}
-            onChange={(e) => setList(e.target.value)}
-          />
-          <div className="actions">
-            <button
-              className="outline"
-              onClick={() =>
-                change({ action: 'mark', id, note, list, pinned: !!list || mark.pinned })
-              }
-            >
-              Save notes
-            </button>
-            <button className="text" onClick={() => setTip(!tip)}>
-              <Plus />
-              Add lead
-            </button>
-          </div>
-        </div>
+        <button className="text profile-add-lead" onClick={() => setTip(!tip)}>
+          <Plus />
+          Add lead
+        </button>
         {tip && <NewLead change={change} id={id} done={() => setTip(false)} />}
-        {p.photo && (
-          <p className="byline">
-            <PhotoCredit photo={p.photo} />
-          </p>
-        )}
+        <PhotoCredit photo={p.photo} />
         <button
           className="danger text"
           onClick={async () => {
@@ -448,13 +474,14 @@ function Verify({ change, lead }: { change: Change; lead: Lead }) {
           </select>
         </>
       )}
-      <input required type="date" name="date" aria-label="Event date" />
+      <input required type="date" name="date" aria-label="Event date" max={dateInLA()} />
       <input required type="url" name="proof" placeholder="Corroborating source URL" />
       <button className="primary">Confirm update</button>
     </form>
   )
 }
 export function Whispers({
+  departures,
   fromSource,
   stats,
   trigger,
@@ -467,23 +494,35 @@ export function Whispers({
   change: Change
   open: (id: string, ids?: string[]) => void
   watch: Row[]
+  departures?: boolean
   fromSource: boolean
   stats?: Stats
   trigger: () => void
 }) {
-  const [source, sourceSet] = useState(fromSource ? 'ArfurGrok' : 'All sources'),
-    [term, type] = useState(''),
-    [move, show] = useState('All moves'),
+  const clipId = /^#whispers\/(signal-[a-f0-9]{32})$/.exec(location.hash)?.[1]
+  const clip = clipId
+    ? saved.leads.find((l) => l.source === 'Private' && l.id === clipId)
+    : undefined
+  const [source, sourceSet] = useState(
+      clip ? 'Private tips' : fromSource ? 'ArfurGrok' : 'All sources'
+    ),
+    [term, type] = useState(clip?.url || ''),
+    [move, show] = useState(departures ? 'Departures' : 'All moves'),
     [cap, more] = useState(40)
   const feed = stats?.signals
   const [status, select] = useState('open'),
     [form, create] = useState(false),
     [review, verify] = useState('')
+  const watched = new Set(watch.map((p) => p.id))
   const items = saved.leads
     .filter(
       (l) =>
         (source === 'All sources' ||
-          (source === 'ArfurGrok' ? l.source === 'ArfurGrok' : !l.source)) &&
+          (source === 'Private tips'
+            ? l.source === 'Private'
+            : source === 'ArfurGrok'
+              ? l.source === 'ArfurGrok'
+              : l.source !== 'ArfurGrok' && l.source !== 'Private')) &&
         (move === 'All moves' ||
           (move === 'Departures' ? l.move?.from : move === 'Arrivals' ? l.move?.to : l.notice)) &&
         [l.text, l.move?.handle, l.source, l.url]
@@ -493,13 +532,7 @@ export function Whispers({
     )
     .filter((l) =>
       status === 'watching'
-        ? l.status === 'open' &&
-          watch.some(
-            (p) =>
-              l.person === p.id ||
-              l.text.toLowerCase().includes(p.name.toLowerCase()) ||
-              l.text.includes(p.org)
-          )
+        ? l.status === 'open' && !!l.person && watched.has(l.person)
         : status === l.status
     )
     .sort((a, b) => (b.published || b.observed).localeCompare(a.published || a.observed))
@@ -518,20 +551,22 @@ export function Whispers({
           <a href="https://x.com/ArfurGrok" target="_blank" rel="noreferrer">
             @ArfurGrok <ArrowUpRight />
           </a>
-          <strong>
-            {feed.count}
-            {feed.reported ? ' / ' + feed.reported : ''} posts
-          </strong>
-          <span>{feed.people} people named in moves</span>
-          <span>Checked {when(feed.checked)}</span>
+          <strong>{feed.count} posts indexed</strong>
+          <span>
+            {feed.reports} move reports · {feed.people} people · {feed.notices}{' '}
+            {feed.notices === 1 ? 'notice' : 'notices'}
+          </span>
+          {feed.checked !== feed.lastSuccess && (
+            <span>Last attempt {sourceTime(feed.checked)}</span>
+          )}
+          {feed.lastSuccess && <span>Last success {sourceTime(feed.lastSuccess)}</span>}
           <button className="text" disabled={stats?.refresh?.running} onClick={trigger}>
             <RefreshCw />
             {stats?.refresh?.running ? 'Checking…' : 'Refresh'}
           </button>
-          {feed.reported && feed.reported > feed.count ? (
+          {feed.reported ? (
             <span>
-              {feed.reported - feed.count} posts missing relative to the account total. Multi-person
-              posts have a row for each person.
+              X showed {feed.reported} posts{feed.reportedAt ? ' on ' + when(feed.reportedAt) : ''}.
             </span>
           ) : null}
           {!!feed.errors?.length && (
@@ -567,6 +602,7 @@ export function Whispers({
         >
           <option>All sources</option>
           <option>ArfurGrok</option>
+          <option>Private tips</option>
           <option>Other sources</option>
         </select>
         <select aria-label="Move type" value={move} onChange={(e) => show(e.target.value)}>
@@ -577,7 +613,13 @@ export function Whispers({
         </select>
         <small>{items.length} results</small>
       </div>
-      {items.length === 0 && <p className="blank">No {status} leads.</p>}
+      {items.length === 0 && (
+        <p className="blank">
+          {status === 'watching'
+            ? 'No matching open leads linked to people you watch.'
+            : 'No ' + status + ' leads.'}
+        </p>
+      )}
       {items.slice(0, cap).map((l) =>
         l.move && l.person ? (
           <div key={l.id} className="live-report">
@@ -631,7 +673,8 @@ export function Whispers({
         ) : (
           <div key={l.id} className="lead">
             <div className="eyebrow">
-              {l.status === 'open' ? 'Unverified' : l.status}
+              {l.source === 'Private' ? 'Private tip · ' : ''}
+              {l.status === 'open' ? (l.notice ? 'Notice' : 'Unverified') : l.status}
               {l.published ? ' · Published ' + when(l.published) : ''} · Found {when(l.observed)}
             </div>
             <h3>{l.text}</h3>
@@ -686,6 +729,8 @@ export function Whispers({
 }
 export function Library({
   saved,
+  tab,
+  pick,
   change,
   people,
   open,
@@ -694,38 +739,58 @@ export function Library({
   saved: Saved
   change: Change
   people: Row[]
+  tab: string
+  pick: (value: string) => void
   open: (id: string) => void
   apply: (f: Filters) => void
 }) {
-  const [list, pick] = useState('All saved')
+  const [undoing, undo] = useState('')
+  const today = dateInLA()
+  const filters = ['All saved', 'Follow-ups', 'Watching', 'Notes', 'Passed']
   const lists = [
-    ...new Set([
-      'All saved',
-      'Watching',
-      'Notes',
-      ...Object.values(saved.marks)
-        .map((m) => m.list || '')
-        .filter(Boolean),
-    ]),
+    ...new Set(
+      Object.values(saved.marks)
+        .map((m) => m.list)
+        .filter((l): l is string => !!l)
+    ),
   ]
-  const shown = people.filter((p) => {
-    const m = saved.marks[p.id]
-    return list === 'All saved'
-      ? m.pinned || m.watch || m.note
-      : list === 'Watching'
-        ? m.watch
-        : list === 'Notes'
-          ? m.note
-          : m.list === list
-  })
+  const tabs = [
+    ...filters.map((key) => ({ key, label: key })),
+    ...lists.map((list) => ({
+      key: 'list:' + list,
+      label: filters.includes(list) ? list + ' · Shortlist' : list,
+    })),
+  ]
+  const list = tabs.some((t) => t.key === tab) ? tab : 'All saved'
+  const shown = people
+    .filter((p) => {
+      const m = saved.marks[p.id]
+      if (!m) return false
+      switch (list) {
+        case 'All saved':
+          return inLibrary(m)
+        case 'Follow-ups':
+          return m.followUp
+        case 'Watching':
+          return m.watch
+        case 'Notes':
+          return m.note
+        case 'Passed':
+          return m.passed
+        default:
+          return 'list:' + m.list === list && !!m.list
+      }
+    })
+    .sort((a, b) => {
+      const aDay = saved.marks[a.id].followUp || '9999-12-31'
+      const bDay = saved.marks[b.id].followUp || '9999-12-31'
+      return aDay.localeCompare(bDay) || a.name.localeCompare(b.name)
+    })
   return (
     <div className="page">
       <h1>Saved</h1>
-      <p>Private views, shortlists, and research notes.</p>
-      <h3 className="lined">Saved views</h3>
-      {!Object.keys(saved.views).length && (
-        <p>Save a view in Explore to return to the same query and filters.</p>
-      )}
+      <p>Private notes, shortlists and follow-ups.</p>
+      {!!Object.keys(saved.views).length && <h3 className="lined">Saved views</h3>}
       {Object.entries(saved.views).map(([name, f]) => (
         <div className="library-row" key={name}>
           <button onClick={() => apply(f)}>
@@ -743,29 +808,85 @@ export function Library({
           </button>
         </div>
       ))}
-      <div className="tabs">
-        {lists.map((l) => (
-          <button onClick={() => pick(l)} key={l} className={l === list ? 'chosen' : ''}>
-            {l}
+      <div className="tabs saved-tabs">
+        {tabs.map(({ key, label }) => (
+          <button
+            onClick={() => pick(key)}
+            key={key}
+            aria-pressed={key === list}
+            className={key === list ? 'chosen' : ''}
+          >
+            {label}
           </button>
         ))}
       </div>
-      {!shown.length && <p>No people saved here yet.</p>}
-      {shown.map((p) => (
-        <button className="mini-person" key={p.id} onClick={() => open(p.id)}>
-          <Avatar p={p} size={40} />
-          <span>
-            {p.name}
-            <small>
-              {p.org} · {saved.marks[p.id].note || p.role}
-            </small>
-          </span>
-          <ChevronRight />
-        </button>
-      ))}
+      {!shown.length && (
+        <p>
+          {list === 'Passed'
+            ? 'People you pass on in Brief appear here. You can undo a pass at any time.'
+            : list === 'Follow-ups'
+              ? 'Choose Follow up on a profile to bring it back to Brief when due.'
+              : list === 'Watching'
+                ? 'Watch a profile to see its updates in Brief.'
+                : list === 'Notes'
+                  ? 'Add a private note on any profile to see it here.'
+                  : 'Save a person or add a private note from their profile.'}
+        </p>
+      )}
+      {shown.map((p) => {
+        const m = saved.marks[p.id]
+        return (
+          <div className="saved-person" key={p.id}>
+            <button className="mini-person" onClick={() => open(p.id)}>
+              <Avatar p={p} size={40} />
+              <span>
+                {p.name}
+                <small>
+                  {p.org} · {m.note || p.role}
+                </small>
+                {p.workPreview && <small className="saved-work">{p.workPreview}</small>}
+                {m.followUp && (
+                  <small className={m.followUp <= today ? 'due' : 'upcoming'}>
+                    {followUpLabel(m.followUp, today)}
+                  </small>
+                )}
+              </span>
+              <ChevronRight />
+            </button>
+            {list === 'Passed' && (
+              <button
+                className="text"
+                disabled={!!undoing}
+                aria-label={'Undo pass for ' + p.name}
+                onClick={async () => {
+                  undo(p.id)
+                  await change({ action: 'mark', id: p.id, passed: false })
+                  undo('')
+                }}
+              >
+                {undoing === p.id ? 'Restoring…' : 'Undo pass'}
+              </button>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
+
+function sourceTime(value: string) {
+  if (!value || value.length <= 10) return when(value)
+  return new Date(value).toLocaleString('en-US', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'America/Los_Angeles',
+    timeZoneName: 'short',
+  })
+}
+
 export function Coverage({
   stats: s,
   select,
@@ -782,6 +903,9 @@ export function Coverage({
     api('audit').then(review)
   }, [s.version])
   const r = s.refresh
+  const successes = Object.entries<string>(r?.sourceSuccess || {}).sort(([a], [b]) =>
+    a.localeCompare(b)
+  )
   return (
     <div className="page coverage">
       <div className="page-title">
@@ -799,27 +923,51 @@ export function Coverage({
         {r ? (
           <>
             <b>
-              {r.running ? 'Refreshing' : r.errors?.length ? 'Partial refresh' : 'Last refresh'} ·{' '}
-              {when(r.started)}
+              {r.running
+                ? 'Refreshing'
+                : r.finished && !r.checked
+                  ? 'No source succeeded'
+                  : r.errors?.length
+                    ? 'Partial refresh'
+                    : 'Last refresh'}{' '}
+              · {sourceTime(r.finished || r.started)}
             </b>
             <p>
-              {r.checked} sources checked · {r.added} new profiles · {r.updated} updated · {r.tips}{' '}
-              leads
+              {r.checked === 1 ? '1 successful check' : (r.checked || 0) + ' successful checks'} ·{' '}
+              {r.added || 0} new profiles · {r.updated || 0} updated · {r.tips || 0} new leads
+              {typeof r.roles === 'number' && ' · ' + r.roles + ' role pages sampled'}
             </p>
+            {r.lastSuccess && <p>Latest successful check · {sourceTime(r.lastSuccess)}</p>}
             {s.backup && <p>Private backup verified {when(s.backup)} · 30-day retention</p>}
-            {r.errors?.map((e: string) => (
-              <small key={e}>{e}</small>
-            ))}
+            {!!r.errors?.length && (
+              <details>
+                <summary>
+                  {r.errors.length === 1 ? '1 check issue' : r.errors.length + ' check issues'}
+                </summary>
+                {r.errors.map((e: string, i: number) => (
+                  <small key={i}>{e}</small>
+                ))}
+              </details>
+            )}
+            {!!successes.length && (
+              <details>
+                <summary>Last successful checks by source</summary>
+                <dl className="source-success">
+                  {successes.map(([source, date]) => (
+                    <div key={source}>
+                      <dt>{source}</dt>
+                      <dd>{sourceTime(date)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            )}
           </>
         ) : (
           <p>First refresh pending</p>
         )}
       </div>
-      <p>
-        Each frontier combines editorial selections, founding teams in public portfolios, and first
-        authors of highly cited papers. Counts reflect the indexed sample. Depth counts
-        organizations linked to multiple people through a shared team or publication.
-      </p>
+      <p>Depth counts organizations where two or more people share a team or publication.</p>
       <div className="coverage-row legend">
         <span>Frontier</span>
         <span>Shapers</span>

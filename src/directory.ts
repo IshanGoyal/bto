@@ -1,5 +1,13 @@
+import { resolveQuery } from './resolve'
+import { fold, investorIntent, investorRows, evidence } from './investor'
+export { fold } from './investor'
 import { olympiadIntent, qualifies, medals, type Result, type EventCode } from './olympiads'
+import { evidenceFor, type Facet } from './founders'
+import { eligible, type Order } from './priority'
 export type PublicCredit = {
+  roleProof?: import('./types').Claim['roleProof']
+  topics?: string[]
+  specialty?: string
   result?: Result
   kind: 'Organization' | 'Project' | 'Paper' | 'Achievement'
   title: string
@@ -9,8 +17,17 @@ export type PublicCredit = {
   website?: string
   org?: string
   year?: string
+  published?: string
+  family?: string
 }
 export type PublicPerson = {
+  leadership?: boolean
+  socialChecks?: import('./social').SocialCheck[]
+  socialLinks?: import('./types').SocialLinks
+  foundingSource?: string
+  readiness?: import('./founders').Readiness
+  basis?: import('./priority').FounderBasis
+  founder?: import('./founders').FounderReview
   photo?: import('./types').ProfilePhoto
   id: string
   name: string
@@ -32,14 +49,11 @@ export function creditTitleUrl(credit: PublicCredit) {
   return credit.kind === 'Organization' ? credit.website : credit.url
 }
 
-export function fold(value: string) {
-  return value
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}+#]+/gu, ' ')
-    .trim()
+const publicationDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
+export function creditDate(credit: PublicCredit) {
+  return credit.published ? publicationDate.format(Date.parse(credit.published)) : credit.year
 }
+
 const filler = new Set(
   'find show me who has have had built worked working people person researchers researcher with experience building work on in at the for and of from an a about doing'.split(
     ' '
@@ -66,23 +80,19 @@ export function terms(q: string) {
   const core = tokens.filter((t) => !filler.has(t))
   return (core.length ? core : tokens).map((t) => [t, ...(synonyms[t] || [])])
 }
-function closeName(a: string, b: string) {
-  if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false
-  if (a.length > b.length) return closeName(b, a)
-  let i = 0
-  while (i < a.length && a[i] === b[i]) i++
-  if (a.length !== b.length) return a.slice(i) === b.slice(i + 1)
-  return (
-    a.slice(i + 1) === b.slice(i + 1) ||
-    (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
-  )
-}
-export function matches(text: string, words: string[][], names?: string[]) {
-  return words.every(
-    (alts) =>
-      alts.some((t) =>
-        t.length <= 2 ? (' ' + text + ' ').includes(' ' + t + ' ') : text.includes(t)
-      ) || names?.some((n) => closeName(alts[0], n))
+// Keep partial matching in autocomplete. A free-text acronym such as ACH
+// must match a token, and never a substring of a surname or another word.
+export function matches(text: string, words: string[][], prefix = false) {
+  const body = ' ' + text + ' '
+  return words.every((alts) =>
+    alts.some(
+      (t) =>
+        body.includes(' ' + t + (prefix ? '' : ' ')) ||
+        (t.length > 3 &&
+          (t.endsWith('s')
+            ? body.includes(' ' + t.slice(0, -1) + ' ')
+            : body.includes(' ' + t + 's ')))
+    )
   )
 }
 export type Group = { id: string; name: string; kind: string; url: string; ids: string[] }
@@ -101,11 +111,20 @@ export function groupKey(c: PublicCredit) {
 export function indexDirectory(data: Directory) {
   const byId = new Map(data.people.map((p) => [p.id, p]))
   const sectors = new Map(data.sectors.map((s) => [s.id, s.name]))
+  const fieldCounts = new Map<string, number>()
   const groups = new Map<string, Group>()
   const companies = new Map(data.companies.map((c) => [c.name, c]))
+  const aliases = new Map<string, string>()
+  for (const c of data.companies)
+    for (const a of [c.name, ...c.aliases]) {
+      if (a === c.name || !['luma', 'scale', 'figure', 'modal', 'fair', 'cfs'].includes(fold(a)))
+        aliases.set(fold(a), c.name)
+    }
   const roster = new Map(data.companies.map((c) => [c.name, [] as string[]]))
   const rows = data.people
     .map((p) => {
+      for (const field of new Set(p.fields))
+        fieldCounts.set(field, (fieldCounts.get(field) || 0) + 1)
       for (const c of p.credits) {
         const key = groupKey(c)
         if (!key) continue
@@ -142,9 +161,16 @@ export function indexDirectory(data: Directory) {
         [
           p.name,
           top,
+          p.basis?.summary,
+          p.basis?.alumni?.text,
+          p.basis?.alumni?.field,
+          ...(p.basis?.sources.flatMap((c) => [c.text, c.url]) || []),
           ...p.fields.map((id) => sectors.get(id)),
           ...p.credits.flatMap((c) => [
             c.title,
+            c.specialty,
+            c.roleProof?.title,
+            ...(c.topics || []),
             c.org,
             c.role,
             c.result?.team,
@@ -170,9 +196,19 @@ export function indexDirectory(data: Directory) {
         Number(!!p.teams.length) * 5 +
         Number(work.kind === 'Project') * 5 +
         Math.min(p.credits.length, 6) +
-        Math.min(p.tags.length, 3) +
-        Number(/founder|ceo|professor/i.test(p.role || '')) * 5
-      return { p, name, org, names: name.split(' '), body, top, work, awards, score }
+        Math.min(p.tags.length, 3)
+      return {
+        p,
+        facts: evidence(p, companies, aliases),
+        name,
+        org,
+        names: name.split(' '),
+        body,
+        top,
+        work,
+        awards,
+        score,
+      }
     })
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
   for (const [key, g] of groups) if (g.ids.length < 2) groups.delete(key)
@@ -182,9 +218,152 @@ export function indexDirectory(data: Directory) {
       b.ids.length - a.ids.length ||
       a.name.localeCompare(b.name)
   )
-  return { rows, networks, byId, groups, roster, sectors, companies }
+  // Autocomplete counts use the very same rows and evidence as a committed search.
+  // Start a company query with its credited people rather than scanning every person.
+  const byCompany = new Map<string, typeof rows>()
+  const exactNames = new Set<string>()
+  for (const row of rows) {
+    exactNames.add(row.name)
+    for (const org of new Set(row.facts.map((f) => f.company))) {
+      if (!org) continue
+      let list = byCompany.get(org)
+      if (!list) byCompany.set(org, (list = []))
+      list.push(row)
+    }
+  }
+  return {
+    byCompany,
+    exactNames,
+    rows,
+    networks,
+    byId,
+    groups,
+    roster,
+    sectors,
+    fieldCounts,
+    companies,
+    firms: data.companies,
+  }
 }
 export type PublicIndex = ReturnType<typeof indexDirectory>
+
+// Build one stable ring so the end of one cycle can share a day with
+// the start of the next. Also space collaborators across the seam.
+const dailySize = 5
+type Rows = PublicIndex['rows']
+function sameTeam(a: Rows[number], b: Rows[number]) {
+  if (a.org && a.org === b.org) return true
+  const left = a.p.founder!.evidence
+  const right = b.p.founder!.evidence
+  return [left.work, left.range].some(
+    (c) => c && (c.url === right.work?.url || c.url === right.range?.url)
+  )
+}
+
+function rotation(rows: Rows) {
+  const ring = rows.filter((row) => row.p.founder).sort((a, b) => a.p.id.localeCompare(b.p.id))
+  const size = ring.length
+  function fits(row: Rows[number], slot: number) {
+    for (let d = 1; d < dailySize; d++) {
+      if (sameTeam(row, ring[(slot + d) % size]) || sameTeam(row, ring[(slot + size - d) % size]))
+        return false
+    }
+    return true
+  }
+  if (size >= dailySize * 2) {
+    for (let i = 0; i < size; i++) {
+      if (fits(ring[i], i)) continue
+      // Move both builders only if neither conflicts with their new neighbors.
+      for (let distance = dailySize; distance <= size - dailySize; distance++) {
+        const j = (i + distance) % size
+        if (fits(ring[i], j) && fits(ring[j], i)) {
+          ;[ring[i], ring[j]] = [ring[j], ring[i]]
+          break
+        }
+      }
+    }
+  }
+  return ring
+}
+
+export function dailyBuilders(index: PublicIndex, date: string) {
+  const ring = rotation(index.rows)
+  if (!ring.length) return { rows: ring, today: 0 }
+  const day = Math.floor((Date.parse(date) - Date.UTC(2026, 11, 1)) / 86400000)
+  const step = Math.min(
+    dailySize,
+    new Set(ring.map((r) => r.org || r.p.founder!.evidence.work?.url)).size
+  )
+  const start = (((day * step) % ring.length) + ring.length) % ring.length
+  const picks: Rows = []
+  const rest: Rows = []
+  for (const row of ring.slice(start).concat(ring.slice(0, start))) {
+    // Small or highly concentrated catalogs may not admit five independent picks.
+    if (picks.length < dailySize && !picks.some((other) => sameTeam(row, other))) picks.push(row)
+    else rest.push(row)
+  }
+  return { rows: picks.concat(rest), today: picks.length }
+}
+
+// Take the next five and wrap only after every entry has been shown.
+// Keep the original order across the wrap so Rising ranks stay ascending.
+export function builderBatch<T>(entries: T[], round: number, size = dailySize) {
+  if (entries.length <= size) return entries
+  const start = (round * size) % entries.length
+  const end = start + size
+  const wrapped = Math.max(0, end - entries.length)
+  return entries.slice(0, wrapped).concat(entries.slice(start, end))
+}
+
+type Suggestion = {
+  name: string
+  kind: 'Company' | 'Field' | 'Network' | 'Person'
+  params: Record<string, string>
+  photo?: string
+  detail?: string
+}
+
+// Suggest named destinations. Free-form queries still use the full people search.
+export function suggestDirectory(index: PublicIndex, text: string) {
+  const q = fold(text)
+  if (!q) return []
+  const hits: (Suggestion & { rank: number })[] = []
+  const rank = (name: string) => {
+    if (name === q) return 4
+    if (name.startsWith(q + ' ')) return 3
+    if (name.startsWith(q)) return 2
+    return name.includes(' ' + q) ? 1 : 0
+  }
+  for (const { name, aliases } of index.companies.values()) {
+    const score = Math.max(rank(fold(name)), ...aliases.map((alias) => rank(fold(alias))))
+    if (score) hits.push({ name, kind: 'Company', rank: score, params: { team: name } })
+  }
+  for (const [field, name] of index.sectors) {
+    const score = Math.max(rank(fold(name)), field === q ? 3 : 0)
+    if (score) hits.push({ name, kind: 'Field', rank: score, params: { field } })
+  }
+  for (const { p, name } of index.rows) {
+    const score = rank(name)
+    if (score)
+      hits.push({
+        name: p.name,
+        kind: 'Person',
+        rank: score,
+        params: { id: p.id, q: p.name },
+        photo: p.photo?.path,
+        detail: p.org,
+      })
+  }
+  for (const { id, name } of index.networks) {
+    const score = rank(fold(name))
+    if (score) hits.push({ name, kind: 'Network', rank: score, params: { group: id } })
+  }
+  return hits
+    .sort((a, b) => b.rank - a.rank)
+    .slice(0, 5)
+    .map(({ rank, ...hit }) => ({ ...hit, exact: rank === 4 }))
+}
+
 export function findPeople(index: PublicIndex, q: string, field = '', team = '', group = '') {
   return searchDirectory(index, q, field, team, group).rows
 }
@@ -195,24 +374,34 @@ export function searchDirectory(
   field = '',
   team = '',
   group = '',
-  photosOnly = false
+  readiness?: Facet,
+  order?: Order,
+  literal = false
 ) {
-  const competition = olympiadIntent(fold(q))
-  const query = competition?.rest ?? fold(q)
+  const resolved = literal ? q : resolveQuery(index, q)
+  const competition = olympiadIntent(fold(resolved))
+  const query = competition?.rest ?? fold(resolved)
   const words = query.split(' ').some((t) => !filler.has(t)) || !competition ? terms(query) : []
   const counts = new Map<EventCode, number>()
+  const evidenceCounts = new Map<Facet, number>()
+  function passes(p: PublicPerson) {
+    const facts = evidenceFor(p)
+    for (const key of facts) evidenceCounts.set(key, (evidenceCounts.get(key) || 0) + 1)
+    return !readiness || facts.includes(readiness)
+  }
   let total = 0
-  const members = group
-    ? new Set(index.groups.get(group)?.ids)
-    : team
-      ? new Set(index.roster.get(team))
-      : undefined
-  const hits = index.rows.filter(
+  const groupIds = group ? new Set(index.groups.get(group)?.ids) : undefined
+  const rosterIds = team ? new Set(index.roster.get(team)) : undefined
+  const fullName = query.includes(' ') && index.exactNames.has(query)
+  const intent = !competition && !fullName && investorIntent(query || team, index.firms, team)
+  const candidates = intent && intent.org ? index.byCompany.get(intent.org) || [] : index.rows
+  const hits = candidates.filter(
     (r) =>
-      (!photosOnly || !!r.p.photo) &&
-      (!members || members.has(r.p.id)) &&
+      (!order || eligible(r.p, order)) &&
+      (!groupIds || groupIds.has(r.p.id)) &&
+      (!rosterIds || rosterIds.has(r.p.id)) &&
       (!field || r.p.fields.includes(field)) &&
-      matches(r.body, words, r.names)
+      (fullName ? r.name === query : !!intent || matches(r.body, words))
   )
   if (competition) {
     const rows: typeof hits = []
@@ -220,11 +409,12 @@ export function searchDirectory(
     for (const row of hits) {
       const matches = row.awards.filter((c) => qualifies(c.result, c.year, other))
       if (!matches.length) continue
+      const awards = event ? matches.filter((c) => c.result.event === event) : matches
+      if (awards.length && passes(row.p)) rows.push({ ...row, awards, work: awards[0] })
+      if (readiness && !evidenceFor(row.p).includes(readiness)) continue
       total++
       for (const code of new Set(matches.map((c) => c.result.event)))
         counts.set(code, (counts.get(code) || 0) + 1)
-      const awards = event ? matches.filter((c) => c.result.event === event) : matches
-      if (awards.length) rows.push({ ...row, awards, work: awards[0] })
     }
     rows.sort(
       (a, b) =>
@@ -233,24 +423,25 @@ export function searchDirectory(
         b.awards.length - a.awards.length ||
         b.score - a.score
     )
-    return { rows, counts, total }
+    return { rows, counts, total, evidenceCounts, resolved }
   }
-  if (!words.length && !team) return { rows: hits, counts, total }
+  if (intent) {
+    const rows = investorRows(hits, intent, !query && !!team).filter(({ p }) => passes(p))
+    return { rows, counts, total, evidenceCounts, resolved }
+  }
+  const filtered = hits.filter(({ p }) => passes(p))
+  if (!words.length && !team) return { rows: filtered, counts, total, evidenceCounts, resolved }
   const rank = (r: (typeof hits)[number]) => {
     if (!query) return r.score + Number(r.p.org === team) * 30
     if (r.name === query) return 1000
     if (r.name.startsWith(query)) return 500
-    if (
-      r.name.includes(query) ||
-      words.every(([t]) => r.names.some((n) => n === t || closeName(t, n)))
-    )
-      return 400
+    if (r.name.includes(query) || words.every(([t]) => r.names.includes(t))) return 400
     if (r.org === query) return 200 + r.score
     return (r.top.includes(query) ? 90 : r.body.includes(query) ? 45 : 0) + r.score
   }
-  const rows = hits
+  const rows = filtered
     .map((r) => ({ r, n: rank(r) }))
     .sort((a, b) => b.n - a.n)
     .map((v) => v.r)
-  return { rows, counts, total }
+  return { rows, counts, total, evidenceCounts, resolved }
 }

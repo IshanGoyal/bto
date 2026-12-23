@@ -1,6 +1,9 @@
 import { programAccounts } from './accounts'
 import { transcribe } from './models'
+import { conversationFor } from './suggestions'
 import { brief } from './brief'
+import { savedConnections } from './connections'
+import { profileEvidence } from './directory'
 import type { Store } from './store'
 export async function dispatch(
   store: Store,
@@ -31,7 +34,15 @@ export async function dispatch(
       backup: store.get('last-backup', null),
     }
   if (route === 'saved') return store.saved()
-  if (route === 'profile') return store.profile(url.searchParams.get('id') || '')
+  if (route === 'profile') {
+    const profile = store.profile(url.searchParams.get('id') || '')
+    Object.assign(profile,profileEvidence(profile.person))
+    if (url.searchParams.get('connections') === '1') {
+      profile.paths = savedConnections(store, store.marks()).pathsFor(profile.person)
+      profile.idea = conversationFor(store, profile.person, profile.paths[0])
+    }
+    return profile
+  }
   if (route === 'audit')
     return {
       merges: store.db.prepare('SELECT * FROM merges WHERE active=1').all(),

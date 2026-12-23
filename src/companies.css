@@ -135,7 +135,7 @@ button.company-back {
   font-size: 12px;
   color: #41536b;
   gap: 10px 18px;
-  margin-top: 16px;
+  margin: 16px 0;
 }
 .company-filters label {
   display: flex;
@@ -150,15 +150,6 @@ button.company-back {
   font: 11px var(--mono);
   margin-left: auto;
   color: var(--muted);
-}
-.company-guide {
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--muted);
-  margin: 10px 0 16px;
-}
-.company-guide p {
-  margin: 8px 0;
 }
 .company-person {
   display: grid;
@@ -322,21 +313,6 @@ button.company-back {
   border-radius: 5px;
   padding: 7px;
 }
-.company-detail .meeting-group {
-  font: 560 14px/1.4 var(--sans, Inter, sans-serif);
-  letter-spacing: 0;
-  margin: 22px 0 11px;
-  color: #203e52;
-}
-.meeting-group span {
-  font: 12px var(--mono);
-  color: var(--muted);
-  margin-left: 4px;
-}
-.company-detail .meeting-group.verify {
-  color: #78511f;
-  margin: 30px 0 4px;
-}
 .meeting-caption {
   font-size: 13px;
   line-height: 1.5;
@@ -371,10 +347,13 @@ button.company-back {
   margin-top: 6px;
   color: #47586d;
 }
-.meeting-note strong {
-  font-weight: 600;
-  color: #24394f;
-  margin-right: 4px;
+.meeting-note summary {
+  cursor: pointer;
+  color: #265fb0;
+  font-size: 12px;
+}
+.meeting-note p {
+  margin-top: 6px;
 }
 .has-meeting .company-work > div {
   margin-top: 9px;

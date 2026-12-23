@@ -19,7 +19,7 @@ Try searching for “TypeScript”, opening a profile, adding a note or switchin
 
 ## Profile pictures
 
-The public directory and signed-in workspace use a shared profile picture component. The People view has a shareable **Photos only** filter. Profiles with missing or broken images use a neutral placeholder. The profile drawer links to the source of a matched picture. Competition photos can be historical. Review account images for drawings, logos, group shots and ambiguous subjects before inclusion.
+The public directory and signed-in workspace use a shared profile picture component. Profiles with missing or broken images use a neutral placeholder. The profile drawer links to the source of a matched picture. Competition photos can be historical. Review account images for drawings, logos, group shots and ambiguous subjects before inclusion.
 
 To add a reviewed picture, use the person's public ID from the built directory as the key in `data/profile-pictures.json`. Each entry includes the exact `name`, one matching public `credit` URL, a public HTTPS source page in `src` and a WebP filename in `file`. Use the first 16 lowercase hexadecimal characters of the thumbnail's SHA-256 digest plus `.webp` and store it in `public/pfp/`. Include `creator` and `license` when the source calls for attribution. Confirm the identity against the linked profile before adding the record. The cloud build copies only thumbnails referenced by the public directory. Both the manifest and the images stay outside the public code repository.
 

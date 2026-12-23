@@ -44,7 +44,7 @@ import {
   ArrowLeft,
   ChartColumn,
 } from 'lucide-react'
-import { api, initial, interpret, count, Avatar, Modal, when } from './shared'
+import { api, initial as defaults, interpret, count, Avatar, Modal, when } from './shared'
 import type { Hit, Filters, Profile, Stats, Saved, Row, ViewMode } from './types'
 import Depth from './Depth'
 import { Networks, networkTab, type NetworkTab } from './Networks'
@@ -55,7 +55,10 @@ import { Coverage, Library, Whispers, Dossier } from './Panels'
 import './style.css'
 import { Access, Alerts, session, SignOut } from './Access'
 import { Brief } from './Brief'
+import { dateInLA, inLibrary } from './daily'
 import './mobile.css'
+import './private-completions.css'
+const initial: Filters = { ...defaults, literal: false }
 const Atlas = lazy(() => import('./Atlas'))
 const icons = [
   BrainCircuit,
@@ -87,8 +90,8 @@ const icons = [
 ]
 const modes = { Depth: Workflow, Atlas: Waypoints, Index: Table2 }
 const nav = {
-  People: Users,
   Brief: Newspaper,
+  People: Users,
   Explore: Compass,
   Companies: Building2,
   Saved: Bookmark,
@@ -96,6 +99,7 @@ const nav = {
   Coverage: ChartColumn,
 }
 type Page = keyof typeof nav
+type Layer = { filters: Filters; origin?: { page: Page; hash: string } }
 const examples = [
   'People who worked on Jmail',
   'Macrogrants',
@@ -106,6 +110,22 @@ const examples = [
   'Competitive programming',
   'AI agents and evaluation',
 ]
+type SearchOption = { q: string; count?: number }
+const starters: SearchOption[] = examples.map((q) => ({ q }))
+function OptionText({ q, count: total }: SearchOption) {
+  return (
+    <>
+      <span>{q}</span>
+      {total !== undefined ? (
+        <small>
+          {count(total)} {total === 1 ? 'person' : 'people'}
+        </small>
+      ) : (
+        <ArrowUpRight />
+      )}
+    </>
+  )
+}
 const empty: Saved = { marks: {}, leads: [], views: {} }
 const blank: Hit = { rows: [], total: 0, terms: [], ms: 0, semantic: false }
 function readHash() {
@@ -134,16 +154,19 @@ function companyFromHash() {
   }
 }
 function activePage(): Page {
-  if (location.hash === '#brief') return 'Brief'
+  if (!location.hash || location.hash === '#brief' || location.hash === '#brief/formation')
+    return 'Brief'
   if (location.hash === '#saved') return 'Saved'
   if (location.hash === '#coverage') return 'Coverage'
-  if (!location.hash || location.hash.startsWith('#people')) return 'People'
+  if (location.hash.startsWith('#people')) return 'People'
   if (companyFromHash() !== null) return 'Companies'
   if (location.hash.startsWith('#whispers')) return 'Whispers'
   return 'Explore'
 }
 function App() {
+  const [day, setDay] = useState(() => dateInLA())
   const [group, groupBy] = useState<NetworkTab>(networkTab)
+  const [departures, departuresOnly] = useState(location.hash === '#whispers/departures')
   const [arf, arfOnly] = useState(location.hash === '#whispers/arfurgrok')
   const [stats, statsSet] = useState<Stats>(),
     [f, update] = useState<Filters>(readHash),
@@ -152,8 +175,7 @@ function App() {
   const [saved, save] = useState<Saved>(empty),
     [library, fill] = useState<Row[]>([])
   const [hit, result] = useState<Hit>(blank),
-    [committed, commit] = useState(f.q),
-    [loaded, ready] = useState(false)
+    [committed, commit] = useState('')
   const [profile, display] = useState<Profile>(),
     [stack, inspect] = useState<string[]>([]),
     [person, show] = useState<Profile>()
@@ -162,8 +184,10 @@ function App() {
     [pair, setPair] = useState<Profile[]>([])
   const [typed, edit] = useState(f.q),
     [predict, prompt] = useState(false),
+    [activeOption, highlight] = useState(-1),
     [writing, write] = useState(false)
-  const [trail, travel] = useState<Filters[]>([]),
+  const [savedTab, setSavedTab] = useState('All saved')
+  const [trail, travel] = useState<Layer[]>([]),
     [sidebar, toggle] = useState(false),
     [filter, filterBy] = useState(''),
     [findSector, finding] = useState(false)
@@ -203,20 +227,32 @@ function App() {
     groupBy(t)
     history.pushState(null, '', '#people/' + t)
   }
-  function navTo(p: Page, source = false) {
+  function navTo(p: Page, source: boolean | 'departures' = false, typing = false) {
     if (p === 'People') network('all')
     else if (['Brief', 'Saved', 'Coverage'].includes(p))
       history.pushState(null, '', '#' + p.toLowerCase())
     else if (p === 'Whispers') {
-      arfOnly(source)
-      history.pushState(null, '', source ? '#whispers/arfurgrok' : '#whispers')
+      arfOnly(source === true)
+      departuresOnly(source === 'departures')
+      history.pushState(
+        null,
+        '',
+        source === 'departures'
+          ? '#whispers/departures'
+          : source
+            ? '#whispers/arfurgrok'
+            : '#whispers'
+      )
     } else if (p === 'Companies') selectCompany('')
     else if (activePage() !== 'Explore') history.pushState(null, '', '#explore')
     setPage(p)
     toggle(false)
-    prompt(false)
-    inspect([])
-    popup('')
+    if (!typing) {
+      prompt(false)
+      write(false)
+      inspect([])
+      popup('')
+    }
   }
   function sector(id: string) {
     const mode = f.q ? 'Depth' : f.mode
@@ -229,9 +265,13 @@ function App() {
   }
   const query = (q: string, replace = false) => {
     const next = interpret(q, f)
-    if (next.q !== f.q || !q) {
-      if (!q) {
-        set({ ...initial, sector: f.sector || 'ai' }, replace)
+    if (next.q !== f.q || !q.trim()) {
+      // The initial AI map is a landing view. User-selected search filters stay in scope.
+      const scoped =
+        page === 'Explore' &&
+        (f.q || f.sector !== initial.sector || f.kind || f.org || f.skill || f.only || f.outside)
+      if (!q.trim()) {
+        set(scoped ? { q: '', literal: false, focus: '', branch: '' } : initial, replace)
       } else {
         const custom =
           next.mode !== f.mode ||
@@ -241,10 +281,9 @@ function App() {
         set(
           {
             ...next,
-            sector: '',
+            sector: scoped ? f.sector : '',
+            literal: false,
             mode: custom || /\b(depth|atlas|index|table) view\b/i.test(q) ? next.mode : 'Index',
-            only: false,
-            outside: false,
             focus: '',
             branch: '',
           },
@@ -254,6 +293,13 @@ function App() {
       travel([])
       choose([])
     } else set(next, replace)
+    navTo('Explore', false, replace)
+  }
+  // Counted destinations must use the exact wording and scope the server counted.
+  function searchFor(q: string, literal = false) {
+    set({ q, literal, focus: '', branch: '' })
+    travel([])
+    choose([])
     navTo('Explore')
   }
   const [sequence, queue] = useState<string[]>([])
@@ -270,39 +316,72 @@ function App() {
         if (!s.refresh?.running) setRefresh(false)
       })
       .catch((e) => err(e.message))
-  const change = async (body: any) => {
+  // A background poll started before a write should never overwrite its result.
+  const savedRevision = useRef(0)
+  const getSaved = async () => {
+    const revision = ++savedRevision.current
+    const data = await api<Saved>('saved')
+    if (revision === savedRevision.current) save(data)
+  }
+  const queueWrites = useRef(Promise.resolve(true))
+  const change = (body: any) => {
+    queueWrites.current = queueWrites.current.then(() => writeChanges(body))
+    return queueWrites.current
+  }
+  const writeChanges = async (body: any) => {
     try {
-      save(await api('change', body))
+      const data = await api<Saved>('change', body)
+      savedRevision.current++
+      save(data)
       if (['merge', 'undo', 'remove', 'restore', 'correct', 'review'].includes(body.action))
         await getStats()
+      if (
+        body.action === 'read' ||
+        (body.watch !== undefined && location.hash === '#brief/formation')
+      )
+        return true
       notify(
-        body.action === 'tip'
-          ? 'Added to Whispers'
-          : body.action === 'view' && !body.view
-            ? 'View removed'
-            : body.pinned === false
-              ? 'Removed from saved'
-              : session.cloud
-                ? 'Saved to workspace'
-                : 'Saved locally'
+        body.passed !== undefined
+          ? body.passed
+            ? 'Passed · Undo here or in Saved'
+            : 'Pass undone'
+          : body.followUp !== undefined
+            ? body.followUp
+              ? 'Follow up on ' + when(body.followUp)
+              : 'Follow-up cleared'
+            : body.watch !== undefined
+              ? body.watch
+                ? 'Watching for updates'
+                : 'Stopped watching'
+              : body.action === 'tip'
+                ? 'Added to Whispers'
+                : body.action === 'view' && !body.view
+                  ? 'View removed'
+                  : body.pinned === false
+                    ? 'Removed from saved'
+                    : session.cloud
+                      ? 'Saved to workspace'
+                      : 'Saved locally'
       )
       return true
     } catch (e: any) {
       notify(e.message)
+      await getSaved().catch(() => {})
       return false
     }
   }
   useEffect(() => {
     getStats()
-    api<Saved>('saved')
-      .then(save)
-      .catch((e) => err(e.message))
+    getSaved().catch((e) => err(e.message))
     const onPop = () => {
+      prompt(false)
+      write(false)
       const nextPage = activePage()
       if (nextPage !== 'Explore' && nextPage !== 'Companies') {
         setPage(nextPage)
         groupBy(networkTab())
         arfOnly(location.hash === '#whispers/arfurgrok')
+        departuresOnly(location.hash === '#whispers/departures')
         inspect([])
         toggle(false)
         return
@@ -344,34 +423,60 @@ function App() {
     }
   }, [])
   useEffect(() => {
-    const id = setInterval(
-      () => {
-        if (document.hidden) return
-        getStats()
-        api<Saved>('saved')
-          .then(save)
-          .catch(() => {})
-      },
-      refresh || stats?.refresh?.running ? 2500 : 45000
-    )
-    return () => clearInterval(id)
+    const poll = () => {
+      if (document.hidden) return
+      setDay(dateInLA())
+      getStats()
+      getSaved().catch(() => {})
+    }
+    const id = setInterval(poll, refresh || stats?.refresh?.running ? 2500 : 45000)
+    document.addEventListener('visibilitychange', poll)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', poll)
+    }
   }, [refresh, stats?.refresh?.running])
+  const libraryKey = JSON.stringify(
+    Object.keys(saved.marks).filter((id) => {
+      const m = saved.marks[id]
+      return inLibrary(m) || m.passed
+    })
+  )
   useEffect(() => {
-    const ids = Object.keys(saved.marks)
-    if (!ids.length) {
-      fill([])
+    const ids: string[] = JSON.parse(libraryKey)
+    const ac = new AbortController()
+    async function loadLibrary() {
+      const rows: Row[] = []
+      for (let offset = 0; offset < ids.length; offset += 250) {
+        const result = await api<Hit>(
+          'search',
+          { ids: ids.slice(offset, offset + 250), limit: 250 },
+          ac.signal
+        )
+        rows.push(...result.rows)
+      }
+      if (!ac.signal.aborted) fill(rows)
+    }
+    loadLibrary().catch((e) => {
+      if (!ac.signal.aborted) notify(e.message)
+    })
+    return () => ac.abort()
+  }, [libraryKey, stats?.version])
+  const known = library.filter(
+    (p) => saved.marks[p.id] && (inLibrary(saved.marks[p.id]) || saved.marks[p.id].passed)
+  )
+  useEffect(() => {
+    if (!writing) {
+      if (typed.trim() !== f.q) edit(f.q)
       return
     }
-    api<Hit>('search', { ids, limit: 250 }).then((v) => fill(v.rows))
-  }, [saved, stats?.version])
-  useEffect(() => {
-    if (!writing || typed === f.q) return
+    if (typed === f.q) return
     const t = setTimeout(() => {
       write(false)
       query(typed, true)
     }, 225)
     return () => clearTimeout(t)
-  }, [typed, writing])
+  }, [typed, writing, f, page])
   const [nonShaper, permit] = useState('')
   const mapDefault =
     (!f.focus || nonShaper !== f.focus) &&
@@ -383,22 +488,52 @@ function App() {
     !f.org &&
     !f.outside &&
     !trail.length
-  const params = { ...f, only: mapDefault || f.only, focus: '', branch: '', limit: 80 }
-  const searchKey = JSON.stringify([params, stats?.version])
+  const params = {
+    q: f.q,
+    literal: f.literal,
+    sector: f.sector,
+    kind: f.kind,
+    skill: f.skill,
+    org: f.org,
+    only: mapDefault || f.only,
+    outside: f.outside,
+    sort: f.sort,
+    group: f.group,
+    limit: 80,
+  }
+  const searchKey = JSON.stringify([params, stats?.version, trail.length ? f.focus : ''])
+  const loaded = committed === searchKey
+  const inSync = loaded && !trail.length && typed.trim() === f.q
+  const options: SearchOption[] = !typed ? starters : inSync ? hit.completions || [] : []
+  const menuOpen = predict && options.length > 0
+  const activeId = menuOpen && options[activeOption] ? 'private-option-' + activeOption : undefined
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' })
+  }, [activeId])
+  function submitSearch(option?: SearchOption) {
+    write(false)
+    if (option?.count !== undefined) searchFor(option.q)
+    else query(option?.q ?? typed)
+    searchBox.current?.blur()
+  }
   useEffect(() => {
     const ac = new AbortController()
     loading.current = false
     if (trail.length && f.focus) {
       api<Hit>('search', { ids: [f.focus] }, ac.signal)
         .then((h) => {
+          if (ac.signal.aborted) return
           result(h)
-          ready(true)
+          commit(searchKey)
         })
-        .catch(() => {})
+        .catch((e) => {
+          if (!ac.signal.aborted) err(e.message)
+        })
       return () => ac.abort()
     }
     api<Hit>('search', params, ac.signal)
       .then((h) => {
+        if (ac.signal.aborted) return
         if (f.focus && h.rows.every((r: Row) => r.id !== f.focus) && mapDefault) {
           permit(f.focus)
           return
@@ -418,8 +553,7 @@ function App() {
           })
         }
         result(h)
-        commit(f.q)
-        ready(true)
+        commit(searchKey)
         err('')
       })
       .catch((e) => {
@@ -427,7 +561,11 @@ function App() {
       })
     return () => ac.abort()
   }, [searchKey, trail.length])
-  const rootId = f.focus && hit.rows.some((r) => r.id === f.focus) ? f.focus : hit.rows[0]?.id
+  const rootId = !loaded
+    ? undefined
+    : f.focus && hit.rows.some((r) => r.id === f.focus)
+      ? f.focus
+      : hit.rows[0]?.id
   useEffect(() => {
     if (!rootId || f.mode === 'Index') return
     const ac = new AbortController()
@@ -444,7 +582,7 @@ function App() {
       return
     }
     const ac = new AbortController()
-    api<Profile>('profile?id=' + encodeURIComponent(selected), undefined, ac.signal)
+    api<Profile>('profile?connections=1&id=' + encodeURIComponent(selected), undefined, ac.signal)
       .then(show)
       .catch((e) => {
         if (!ac.signal.aborted) notify(e.message)
@@ -462,16 +600,26 @@ function App() {
     }
   }
   const dive = (id: string) => {
-    const sector = stats?.sectors.find((s) => s.id === f.sector)?.id || ''
-    travel([...trail, f])
-    set({ ...f, mode: f.mode === 'Index' ? 'Depth' : f.mode, sector, focus: id, branch: '' })
+    if (page === 'Explore') {
+      travel([...trail, { filters: f }])
+      set({ mode: f.mode === 'Index' ? 'Depth' : f.mode, focus: id, branch: '' })
+    } else {
+      travel([{ filters: f, origin: { page, hash: location.hash || '#brief' } }])
+      set({ ...initial, sector: '', focus: id })
+    }
     navTo('Explore')
   }
   const back = () => {
     const last = trail.at(-1)
     if (last) {
       travel(trail.slice(0, -1))
-      set(last)
+      if (last.origin) {
+        update(last.filters)
+        edit(last.filters.q)
+        history.pushState(null, '', last.origin.hash)
+        setPage(last.origin.page)
+        inspect([])
+      } else set(last.filters)
     }
   }
   const trigger = async () => {
@@ -480,7 +628,7 @@ function App() {
       await api('refresh', {})
       if (session.cloud) {
         await getStats()
-        save(await api('saved'))
+        await getSaved()
         notify('Source check complete')
       } else notify('Checking publications and feeds…')
     } catch (e: any) {
@@ -490,7 +638,8 @@ function App() {
   }
 
   const current = stats?.sectors.find((s) => s.id === f.sector)
-  const trailTitle = trail.length ? hit.rows[0]?.name : ''
+  const correction = inSync && !f.literal && hit.resolved !== f.q && hit.resolved
+  const trailTitle = loaded && trail.length ? hit.rows[0]?.name : ''
   const heading = trailTitle || (f.q ? 'Search results' : current?.name || 'All frontiers')
   const changes = [
     f.kind,
@@ -499,6 +648,7 @@ function App() {
     f.outside ? 'Outside shapers' : '',
     f.org,
   ].filter(Boolean)
+  const showSector = !!f.q && !!current && !trail.length
   const mapProps = {
     ...hit,
     profile: profile?.person.id === rootId ? profile : undefined,
@@ -508,13 +658,13 @@ function App() {
     setBranch: (id: string) => set({ branch: id }),
     dive,
     back,
-    trail: trail.map((t) => t.focus),
+    trail: trail.map((t) => t.filters.focus),
     title: mapDefault || f.only ? 'Shapers' : 'People',
     more,
   }
   const Side = (
     <aside className={'sidebar ' + (sidebar ? 'expanded' : '')}>
-      <button className="brand" onClick={() => navTo('People')}>
+      <button className="brand" onClick={() => navTo('Brief')}>
         <WaveMark />
         <span>BTO</span>
         <span className="brand-sub">Boil the Ocean</span>
@@ -526,7 +676,7 @@ function App() {
               key === 'Whispers'
                 ? saved.leads.filter((l) => l.status === 'open').length
                 : key === 'Saved'
-                  ? library.length
+                  ? known.filter((p) => inLibrary(saved.marks[p.id])).length
                   : 0
           return (
             <button key={key} className={page === key ? 'active' : ''} onClick={() => navTo(key)}>
@@ -590,14 +740,18 @@ function App() {
         Workspace settings
       </button>
       <button className="health" onClick={() => navTo('Coverage')}>
-        <span className="status-dot" />
+        <span className={'status-dot' + (stats?.refresh?.errors?.length ? ' partial' : '')} />
         <span>
           {stats ? count(stats.people) + ' people indexed' : 'Opening index…'}
           <small>
             {stats?.refresh?.running
               ? 'Refreshing…'
               : stats?.refresh?.finished
-                ? 'Updated ' + when(stats.refresh.finished)
+                ? !stats.refresh.checked
+                  ? 'Source check failed'
+                  : stats.refresh.errors?.length
+                    ? 'Partial source check'
+                    : 'Checked ' + when(stats.refresh.finished)
                 : session.cloud
                   ? 'Cloud workspace'
                   : 'Local workspace'}
@@ -621,6 +775,10 @@ function App() {
             <input
               ref={searchBox}
               aria-label="Search people"
+              aria-autocomplete="list"
+              aria-haspopup="listbox"
+              aria-controls={menuOpen ? 'private-suggestions' : undefined}
+              aria-activedescendant={activeId}
               autoComplete="off"
               value={typed}
               placeholder={
@@ -630,16 +788,31 @@ function App() {
               }
               onChange={(e) => {
                 edit(e.target.value)
-                write(true)
-                prompt(false)
+                write(e.target.value !== f.q)
+                highlight(-1)
+                prompt(true)
               }}
-              onFocus={() => prompt(true)}
-              onBlur={() => setTimeout(() => prompt(false), 120)}
+              onFocus={() => {
+                highlight(-1)
+                prompt(true)
+              }}
+              onClick={() => prompt(true)}
+              onBlur={() => prompt(false)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  write(false)
-                  query(typed)
-                  searchBox.current?.blur()
+                if (e.nativeEvent.isComposing) return
+                if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
+                  e.preventDefault()
+                  prompt(true)
+                  const step = e.key === 'ArrowDown' ? 1 : -1
+                  const from = activeId ? activeOption : step === 1 ? -1 : 0
+                  highlight((from + step + options.length) % options.length)
+                } else if (e.key === 'Escape' && menuOpen) {
+                  e.stopPropagation()
+                  highlight(-1)
+                  prompt(false)
+                } else if (e.key === 'Enter') {
+                  e.preventDefault()
+                  submitSearch(activeId ? options[activeOption] : undefined)
                 }
               }}
             />
@@ -666,24 +839,26 @@ function App() {
               }}
               report={notify}
             />
-            {predict && !typed && (
-              <div className="suggest">
-                <div className="eyebrow">Try searching</div>
-                {examples.map((q) => (
-                  <button
-                    key={q}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      query(q)
-                      searchBox.current?.blur()
-                    }}
-                  >
-                    <Search />
-                    {q}
-                    <ArrowUpRight />
-                  </button>
-                ))}
-                <p>Try “Group by organization” or “Show skills column”.</p>
+            {menuOpen && (
+              <div className="suggest private-menu">
+                <div className="eyebrow">{typed ? 'Suggested searches' : 'Try searching'}</div>
+                <div id="private-suggestions" role="listbox" aria-label="Suggested searches">
+                  {options.map((option, i) => (
+                    <button
+                      key={option.q}
+                      id={'private-option-' + i}
+                      role="option"
+                      aria-selected={activeOption === i}
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => submitSearch(option)}
+                    >
+                      <Search />
+                      <OptionText {...option} />
+                    </button>
+                  ))}
+                </div>
+                {!typed && <p>Try “Group by organization” or “Show skills column”.</p>}
               </div>
             )}
           </div>
@@ -710,7 +885,12 @@ function App() {
           <Brief
             open={open}
             whispers={() => navTo('Whispers')}
-            version={stats.version + JSON.stringify(saved.marks) + stats.refresh?.finished}
+            departures={() => navTo('Whispers', 'departures')}
+            coverage={() => navTo('Coverage')}
+            stats={stats}
+            saved={saved}
+            change={change}
+            day={day}
           />
         )}
         {page === 'People' && stats && (
@@ -721,6 +901,12 @@ function App() {
             open={open}
             stats={stats}
             change={change}
+            allPeople={() => {
+              set({ ...initial, sector: '', mode: 'Index' })
+              travel([])
+              choose([])
+              navTo('Explore')
+            }}
             signals={() => navTo('Whispers', true)}
           />
         )}
@@ -732,7 +918,8 @@ function App() {
                   {trail.length ? (
                     <button onClick={back}>
                       <ArrowLeft />
-                      {current?.name || 'Results'}
+                      {trail.at(-1)?.origin?.page ||
+                        (f.q ? 'Results' : current?.name || 'Previous layer')}
                     </button>
                   ) : f.q ? (
                     <button onClick={() => sector('ai')}>
@@ -748,7 +935,9 @@ function App() {
                 </div>
                 <h1>{heading}</h1>
                 <div className="metrics">
-                  {!trail.length && current && !changes.length ? (
+                  {!loaded ? (
+                    'Searching…'
+                  ) : !trail.length && !f.q && current && !changes.length ? (
                     <>
                       <b>{current.shapers}</b> shapers <i /> <b>{count(current.n)}</b> people <i />{' '}
                       <b>{current.deep}</b> linked organizations
@@ -757,7 +946,7 @@ function App() {
                     <>
                       <b>{count(hit.total)}</b> {hit.total === 1 ? 'person' : 'people'} <i />{' '}
                       {f.q
-                        ? 'Across all frontiers'
+                        ? current?.name || 'Across all frontiers'
                         : trail.length
                           ? 'Selected profile'
                           : 'Filtered results'}
@@ -793,14 +982,38 @@ function App() {
                   className="outline save-view"
                   aria-label="Save view"
                   title="Save view"
+                  disabled={!loaded || writing}
                   onClick={() => popup('Save view')}
                 >
                   <BookmarkPlus />
                 </button>
               </div>
             </div>
-            {(changes.length > 0 || (f.q && hit.terms.length > 0)) && (
+            {inSync && f.q && (correction || f.literal) && (
+              <div className="private-correction" role="status">
+                {correction ? (
+                  <>
+                    <span>
+                      Showing results for <strong>{correction}</strong>
+                    </span>
+                    <button onClick={() => searchFor(f.q, true)}>Search for “{f.q}” instead</button>
+                  </>
+                ) : (
+                  <>
+                    <span>Using your original wording</span>
+                    <button onClick={() => searchFor(f.q)}>Allow corrections</button>
+                  </>
+                )}
+              </div>
+            )}
+            {(showSector || changes.length > 0 || (inSync && f.q && hit.terms.length > 0)) && (
               <div className="criteria">
+                {showSector && (
+                  <button onClick={() => set({ sector: '' })}>
+                    {current.name}
+                    <X />
+                  </button>
+                )}
                 {changes.map((k) => (
                   <button
                     key={k}
@@ -819,17 +1032,36 @@ function App() {
                     {k} <X />
                   </button>
                 ))}
-                {f.q && hit.terms.map((t) => <span key={t}>{t}</span>)}
-                {hit.suggestion && <small>Similar name · {hit.suggestion}</small>}
+                {inSync && f.q && hit.terms.map((t) => <span key={t}>{t}</span>)}
+                {inSync && !f.literal && !correction && hit.suggestion && (
+                  <small>Similar name · {hit.suggestion}</small>
+                )}
               </div>
             )}
             {!loaded ? (
-              <div className="blank">Opening index…</div>
+              <div className="blank">{error ? 'Search unavailable' : 'Opening index…'}</div>
             ) : !hit.rows.length ? (
-              <div className="blank">
+              <div className="blank private-empty">
                 <Search />
                 <h2>No matching people</h2>
-                <p>Try removing a constraint or searching another frontier.</p>
+                {inSync && hit.alternatives?.length ? (
+                  <>
+                    <p>
+                      {changes.length || showSector
+                        ? 'Try another search with the same filters.'
+                        : 'Try a related search.'}
+                    </p>
+                    <div className="private-alternatives">
+                      {hit.alternatives.map((option) => (
+                        <button key={option.q} onClick={() => searchFor(option.q)}>
+                          <OptionText {...option} />
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p>Try removing a constraint or searching another frontier.</p>
+                )}
                 <button className="outline" onClick={() => sector('ai')}>
                   Reset search
                 </button>
@@ -847,7 +1079,7 @@ function App() {
                     hit.rows.map((p) => p.id)
                   )
                 }}
-                filters={{ ...f, q: committed }}
+                filters={f}
                 set={set}
                 marks={saved.marks}
                 pin={(id) => change({ action: 'mark', id, pinned: !saved.marks[id]?.pinned })}
@@ -889,11 +1121,13 @@ function App() {
         {page === 'Saved' && (
           <Library
             saved={saved}
+            tab={savedTab}
+            pick={setSavedTab}
             change={change}
-            people={library}
+            people={known}
             open={open}
             apply={(s) => {
-              set(s)
+              set({ ...initial, ...s })
               travel([])
               navTo('Explore')
             }}
@@ -901,18 +1135,26 @@ function App() {
         )}
         {page === 'Whispers' && (
           <Whispers
-            key={String(arf)}
+            key={
+              location.hash.startsWith('#whispers/signal-')
+                ? location.hash +
+                  String(saved.leads.some((l) => location.hash === '#whispers/' + l.id))
+                : departures
+                  ? 'departures'
+                  : String(arf)
+            }
+            departures={departures}
             fromSource={arf}
             stats={stats}
             trigger={trigger}
             change={change}
             saved={saved}
             open={open}
-            watch={library.filter((p) => saved.marks[p.id]?.watch)}
+            watch={known.filter((p) => saved.marks[p.id]?.watch)}
           />
         )}
         <nav className="bottom-tabs" aria-label="Quick navigation">
-          {(['People', 'Brief', 'Companies', 'Whispers', 'Saved'] as const).map((key) => {
+          {(['Brief', 'People', 'Companies', 'Whispers', 'Saved'] as const).map((key) => {
             const Icon = nav[key]
             return (
               <button
@@ -1130,6 +1372,7 @@ function FiltersPanel({
           type="button"
           onClick={() =>
             set({
+              sector: '',
               kind: '',
               skill: '',
               org: '',
