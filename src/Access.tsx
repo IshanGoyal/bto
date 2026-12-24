@@ -178,7 +178,8 @@ export function Access({ children }: { children: ReactNode }) {
     }
   }, [])
   if (status === 'in' && !browse) return children
-  if (browse && status === 'out') return <GuestExplorer />
+  // Public browsing can start while the server verifies the owner session.
+  if (browse && status !== 'in') return <GuestExplorer />
   if (status === 'out')
     return (
       <section className="access">

@@ -12,20 +12,30 @@ type SearchProps = {
   go: (params: Record<string, string>) => void
 }
 
-const featuredFields = ['ai', 'robotics', 'space', 'bio']
+// Render the field links immediately. Counts come from the current edition.
+const featuredFields = [
+  ['ai', 'Artificial intelligence'],
+  ['robotics', 'Robotics'],
+  ['space', 'Space & aviation'],
+  ['bio', 'Biotechnology'],
+] as const
 
-function ExploreFields({ index, go }: Required<Pick<SearchProps, 'index' | 'go'>>) {
-  const featured = featuredFields.filter((id) => index.sectors.has(id) && index.fieldCounts.has(id))
+function ExploreFields({ index, go }: Pick<SearchProps, 'index' | 'go'>) {
+  const featured = featuredFields.filter(
+    ([id]) => !index || (index.sectors.has(id) && index.fieldCounts.has(id))
+  )
   if (!featured.length) return null
 
-  function fieldLink(id: string) {
-    const n = index.fieldCounts.get(id)!
+  function fieldLink([id, label]: (typeof featuredFields)[number]) {
+    const n = index?.fieldCounts.get(id)
     return (
       <button key={id} data-field={id} onClick={() => go({ field: id })}>
-        <span>{index.sectors.get(id)}</span>
-        <small>
-          {count(n)} {n === 1 ? 'person' : 'people'}
-        </small>
+        <span>{index?.sectors.get(id) ?? label}</span>
+        {n !== undefined && (
+          <small>
+            {count(n)} {n === 1 ? 'person' : 'people'}
+          </small>
+        )}
         <ArrowRight />
       </button>
     )
@@ -70,7 +80,8 @@ export function Home({
           </div>
         </div>
       </section>
-      {index ? <ExploreFields index={index} go={go} /> : status}
+      <ExploreFields index={index} go={go} />
+      {!index && status}
       {children}
     </main>
   )

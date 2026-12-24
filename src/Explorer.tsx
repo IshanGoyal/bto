@@ -749,7 +749,7 @@ export function Explorer() {
   )
   const content =
     view === 'Home' ? (
-      <Home index={index} go={go} input={input} status={status}>
+      <Home index={index} go={go} input={input} status={failure ? status : null}>
         {directory && reviewed && reviewed.today > 0 && (
           <BuilderSpotlight
             people={directory.people}

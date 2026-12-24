@@ -200,7 +200,7 @@ export function GuestExplorer() {
         </div>
       </header>
       {view === 'Home' ? (
-        <Home remote index={index} go={go} input={input} status={status}>
+        <Home remote index={index} go={go} input={input} status={error ? status : null}>
           {data?.people && (
             <section className="ex-width home-section">
               <div className="ex-section">
