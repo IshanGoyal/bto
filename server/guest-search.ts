@@ -77,8 +77,7 @@ export function guestIndex(data: Directory) {
     )
     const words = terms(q)
     const section = ix.groups.get(group)
-    const repeat = !!group && input.get('repeat') === '1'
-    const scope = { field, team, group, repeat }
+    const scope = { field, team, group }
     const summary = { sectors, counts: Object.fromEntries(ix.fieldCounts), total: people.length }
     if (view === 'Suggest') return { choices: q ? searchChoices(ix, q, scope).slice(0, 8) : [] }
     if (view === 'Companies') {
@@ -102,7 +101,7 @@ export function guestIndex(data: Directory) {
         })),
       }
     }
-    if (view === 'Networks' && (input.has('page') || input.has('type') || input.has('repeat'))) {
+    if (view === 'Networks' && (input.has('page') || input.has('type'))) {
       const params = new URLSearchParams(input)
       params.set('q', q)
       const result = networkPage(ix, params)
@@ -122,7 +121,7 @@ export function guestIndex(data: Directory) {
       const profile = ix.byId.get(input.get('id') || '')
       return { profile: profile || null }
     }
-    const { rows } = searchDirectory(ix, q, field, team, group, undefined, undefined, false, repeat)
+    const { rows } = searchDirectory(ix, q, field, team, group, undefined, undefined, false)
     const page = rows.slice(offset, offset + (view === 'Home' ? 6 : size))
     return {
       ...summary,

@@ -76,31 +76,8 @@
     padding-inline: 2px 24px;
   }
 }
-.network-types button.network-repeat {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid #cad9ec;
-  border-radius: 20px;
-  padding-inline: 13px;
-}
-.network-list .network-repeat {
-  margin-left: auto;
-}
-.network-repeat[aria-pressed='true'] {
-  border-color: var(--blue) !important;
-}
-.network-hint {
-  font-size: 13px;
-  color: var(--quiet);
-  margin: 5px 0;
-}
 .network-list .ex-network > span:last-of-type {
   white-space: nowrap;
-}
-@media (max-width: 800px) {
-  .network-list .network-repeat {
-    margin-left: 0;
-  }
 }
 .related-projects {
   display: flex;

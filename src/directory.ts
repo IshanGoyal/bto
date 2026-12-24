@@ -167,64 +167,43 @@ export function networkSearchName({ id, name }: Pick<Group, 'id' | 'name'>) {
   return id === 'yc' ? 'YC ' + name : name
 }
 
+export function workKey(c: PublicCredit) {
+  return (repositoryURL(c.url) || c.url) + '|' + fold(c.title)
+}
+
+// Preserve every credit on the profile. Only team evidence creates membership.
 export function groupKey(c: PublicCredit) {
-  // An article announcing a product does not establish who built it.
+  const key = workKey(c)
+  if (c.title.endsWith(' · X list'))
+    return c.role === 'Self-reported fellow' && communityProject(c.title.replace(' · X list', ''))
+      ? key
+      : ''
+  if (c.title === 'Macrogrants') return /^(Director|Review board)$/.test(c.role) ? key : ''
+  if (c.kind !== 'Project') return ''
+  if (communityProject(c.title)) return /^(?:(?:co-)?founder|fellow)$/i.test(c.role) ? key : ''
+  if (repositoryURL(c.url)) {
+    const commits = Number(c.role.match(/^(?:Contributor · )?(\d+) commits?$/)?.[1])
+    return commits >= 3 ? key : ''
+  }
+  // A founding pair, patent, talk, byline or hack-week entry alone is not a product team.
   if (
-    c.kind === 'Project' &&
-    !communityProject(c.title) &&
-    !c.title.endsWith(' · X list') &&
-    (/^(?:presenter|speaker|video credit|filmmaker)$/i.test(c.role) ||
-      (/^(?:(?:co-|engineering )?author|writer|blog author)$/i.test(c.role) &&
-        !/\b(?:benchmarks?|bench|empirical analysis|evaluation suite)\b/.test(fold(c.title))))
+    /marketing|research review|project backing|author|speaker|presenter|video credit|filmmaker|writer|inventor|founder|recommended by/i.test(
+      c.role
+    ) ||
+    /hack-?week|\/customers\//i.test(c.url) ||
+    /\bprototype\b/i.test(c.title)
   )
     return ''
-
   if (
-    c.kind === 'Paper' ||
-    c.kind === 'Project' ||
-    c.title === 'Macrogrants' ||
-    c.title === 'Amazing People' ||
-    c.title.endsWith(' · X list')
-  ) {
-    return (repositoryURL(c.url) || c.url) + '|' + fold(c.title)
-  }
-  return ''
+    /\b(?:benchmarks?|bench)\b/.test(fold(c.title)) &&
+    !/contributor|maintainer|engineer|lead/i.test(c.role)
+  )
+    return ''
+  return key
 }
 export function communityProject(title: string) {
   return /^(hackher house|.* hacker house|.* fellowship( \d{4})?)$/.test(fold(title))
 }
-// Membership, employment and repeated citations of a single work do not count.
-export function hasRepeatWork(person: Pick<PublicPerson, 'credits'>) {
-  const urls = new Set<string>()
-  const titles = new Set<string>()
-  for (const c of person.credits) {
-    if (c.kind !== 'Paper' && c.kind !== 'Project') continue
-    if (
-      !c.url ||
-      !c.title ||
-      (c.kind === 'Project' && communityProject(c.title)) ||
-      c.title.endsWith(' · X list') ||
-      ['Macrogrants', 'Amazing People'].includes(c.title)
-    )
-      continue
-    const key = c.url
-      .replace(/^https?:\/\/(?:www\.)?/i, '')
-      .replace(/^youtube\.com\/watch\?v=/, 'youtu.be/')
-      .split(/[?#&]/)[0]
-      .replace(/\/$/, '')
-      .replace(
-        /^(?:doi.org\/10.48550\/arxiv\.|arxiv.org\/(?:abs|pdf)\/)([0-9.]+?)(?:v\d+|\.pdf)?$/i,
-        'arxiv/$1'
-      )
-    const title = fold(c.title)
-    if (!title || !key) continue
-    urls.add(key)
-    titles.add(title)
-    if (urls.size > 1 && titles.size > 1) return true
-  }
-  return false
-}
-
 export function indexDirectory(data: Directory) {
   const byId = new Map(data.people.map((p) => [p.id, p]))
   const sectors = new Map(data.sectors.map((s) => [s.id, s.name]))
@@ -369,7 +348,6 @@ export function indexDirectory(data: Directory) {
   }
   return {
     ycOrder: new Map((data.ycOrder || []).map((id, i) => [id, i])),
-    repeatIds: new Set(data.people.filter(hasRepeatWork).map((p) => p.id)),
     byCompany,
     exactNames,
     rows,
@@ -517,8 +495,7 @@ export function searchDirectory(
   group = '',
   readiness?: Facet,
   order?: Order,
-  literal = false,
-  repeat = false
+  literal = false
 ) {
   const resolved = literal ? q : resolveQuery(index, q)
   const competition = olympiadIntent(fold(resolved))
@@ -540,7 +517,6 @@ export function searchDirectory(
   const hits = candidates.filter(
     (r) =>
       (!order || eligible(r.p, order)) &&
-      (!repeat || index.repeatIds.has(r.p.id)) &&
       (!groupIds || groupIds.has(r.p.id)) &&
       (!rosterIds || rosterIds.has(r.p.id)) &&
       (!field || r.p.fields.includes(field)) &&
@@ -592,7 +568,8 @@ export function searchDirectory(
     const review = query === 'recent transition'
     if (roster || review) {
       const position = (p: PublicPerson) =>
-        (review ? p.ycReview?.research?.position : index.ycOrder.get(p.id)) ?? Number.MAX_SAFE_INTEGER
+        (review ? p.ycReview?.research?.position : index.ycOrder.get(p.id)) ??
+        Number.MAX_SAFE_INTEGER
       filtered.sort((a, b) => position(a.p) - position(b.p))
       return { rows: filtered, counts, total, evidenceCounts, resolved }
     }

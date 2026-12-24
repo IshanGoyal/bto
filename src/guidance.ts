@@ -8,7 +8,6 @@ export type Scope = {
   field?: string
   team?: string
   group?: string
-  repeat?: boolean
   readiness?: Facet
   order?: Order
 }
@@ -27,17 +26,16 @@ export type Choice = {
 const counts = new WeakMap<PublicIndex, Map<string, number>>()
 function count(index: PublicIndex, params: Choice['params'], scope?: Scope) {
   const { q = '', id } = params
-  const repeat = scope?.repeat
   const { field, team, group, readiness, order } = { ...scope, ...params }
   if (!scope && params.field) return index.fieldCounts.get(params.field) || 0
   if (!scope && params.group) return index.groups.get(params.group)?.ids.length || 0
-  if (id && !field && !team && !group && !readiness && !order && !repeat) return 1
-  const key = JSON.stringify([fold(q), id, field, team, group, readiness, order, repeat])
+  if (id && !field && !team && !group && !readiness && !order) return 1
+  const key = JSON.stringify([fold(q), id, field, team, group, readiness, order])
   let cache = counts.get(index)
   if (!cache) counts.set(index, (cache = new Map()))
   const saved = cache.get(key)
   if (saved !== undefined) return saved
-  const { rows } = searchDirectory(index, q, field, team, group, readiness, order, false, repeat)
+  const { rows } = searchDirectory(index, q, field, team, group, readiness, order, false)
   const n = id ? Number(rows.some(({ p }) => p.id === id)) : rows.length
   if (cache.size >= 256) cache.delete(cache.keys().next().value!)
   cache.set(key, n)

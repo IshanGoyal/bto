@@ -10,6 +10,7 @@ export function directoryLink(params: URLSearchParams) {
   const path = view === 'Home' ? '/' : '/' + view.toLowerCase()
   const query = new URLSearchParams(params)
   query.delete('view')
+  query.delete('repeat')
   return path + (query.size ? '?' + query : '')
 }
 

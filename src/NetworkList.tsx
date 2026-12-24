@@ -1,13 +1,5 @@
 import { YCBadge } from './YCBadge'
-import {
-  ChevronLeft,
-  ChevronRight,
-  FileText,
-  Network,
-  Users,
-  ArrowDown,
-  Repeat2,
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileText, Network, Users, ArrowDown } from 'lucide-react'
 import { networkTypes, networkType, type networkPage, type NetworkType } from './networkPage'
 import { count } from './shared'
 import './network-list.css'
@@ -18,24 +10,11 @@ type Props = {
   go: (values: Record<string, string>) => void
 }
 
-export function RepeatFilter({ active, toggle }: { active: boolean; toggle: () => void }) {
-  return (
-    <button
-      className="network-repeat"
-      aria-pressed={active}
-      onClick={toggle}
-      title="People credited on at least two distinct works across the directory"
-    >
-      <Repeat2 size={15} /> Repeat contributors
-    </button>
-  )
-}
 export function NetworkList({ params, result, go }: Props) {
   const active = networkType(params)
   const q = params.get('q') || ''
-  const repeat = params.get('repeat') === '1' ? '1' : ''
   const change = (type: NetworkType, page = 1) =>
-    go({ view: 'Networks', q, type, repeat, page: page === 1 ? '' : String(page) })
+    go({ view: 'Networks', q, type, page: page === 1 ? '' : String(page) })
   return (
     <section className="network-list" aria-label="Network results">
       <div className="network-types" role="group" aria-label="Network type">
@@ -44,16 +23,7 @@ export function NetworkList({ params, result, go }: Props) {
             {networkTypes[type]} <span>{result && count(result.counts[type])}</span>
           </button>
         ))}
-        <RepeatFilter
-          active={!!repeat}
-          toggle={() => go({ view: 'Networks', q, type: active, repeat: repeat ? '' : '1' })}
-        />
       </div>
-      {repeat && (
-        <p className="network-hint">
-          Showing people credited on two or more distinct works across the directory.
-        </p>
-      )}
       {result && (
         <>
           <div className="network-summary">
@@ -73,7 +43,6 @@ export function NetworkList({ params, result, go }: Props) {
               onClick={() =>
                 go({
                   group: g.id,
-                  repeat,
                   type: active,
                   fromPage: String(result.page),
                   fromQuery: q,
@@ -93,7 +62,11 @@ export function NetworkList({ params, result, go }: Props) {
                 {g.name}
                 <small>
                   {networkTypes[g.category]}
-                  {g.kind === 'X list' ? ' · X list' : ''}
+                  {g.kind === 'X list'
+                    ? ' · Self-reported fellows'
+                    : ecosystem.slice(1).some(([name]) => name === g.name)
+                      ? ' · 3+ commits'
+                      : ''}
                 </small>
               </span>
               <span>
@@ -145,15 +118,7 @@ const ecosystem = [
   ['Porto Relay', 'https://github.com/ithacaxyz/relay'],
   ['Porto', 'https://github.com/ithacaxyz/porto'],
 ]
-export function RustLinks({
-  name,
-  go,
-  repeat,
-}: {
-  name: string
-  go: Props['go']
-  repeat: boolean
-}) {
+export function RustLinks({ name, go }: { name: string; go: Props['go'] }) {
   if (!ecosystem.some(([title]) => title === name)) return null
   return (
     <nav className="related-projects" aria-label="Related open-source projects">
@@ -167,7 +132,6 @@ export function RustLinks({
               go({
                 group: url + '|' + title.toLowerCase(),
                 type: 'product',
-                repeat: repeat ? '1' : '',
               })
             }
           >

@@ -1,7 +1,7 @@
 import { YCBadge } from './YCBadge'
 import { creditRole, displayRole } from './directory'
-import { networkPage, networkType } from './networkPage'
-import { NetworkList, RepeatFilter, RustLinks } from './NetworkList'
+import { networkPage } from './networkPage'
+import { NetworkList, RustLinks } from './NetworkList'
 import { directoryLink as link, directoryParams, directoryView, views } from './routes'
 import { normalizeDirectory, reviewedDirectory } from './reviewed-directory'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -382,13 +382,18 @@ export function PublicProfile({
           <section className="yc-private" aria-label="Private YC research">
             {p.ycReview.research ? (
               <>
-                <strong>Private · #{p.ycReview.research.position} · {p.ycReview.research.status}</strong>
+                <strong>
+                  Private · #{p.ycReview.research.position} · {p.ycReview.research.status}
+                </strong>
                 <p>{p.ycReview.research.evidence}</p>
                 <p>{p.ycReview.research.next}</p>
                 <small>
                   {p.ycReview.date}
                   {p.ycReview.research.links.map((url, i) => (
-                    <a key={url} href={url} target="_blank" rel="noreferrer"> · Source {i + 1}</a>
+                    <a key={url} href={url} target="_blank" rel="noreferrer">
+                      {' '}
+                      · Source {i + 1}
+                    </a>
                   ))}
                 </small>
                 <details>
@@ -527,6 +532,7 @@ export function PublicProfile({
                 )}
                 {(group ||
                   (guest &&
+                    groupKey(c) &&
                     /^https:\/\/github\.com\/[^/]+\/[^/]+\/commits\?author=/.test(c.url))) && (
                   <button onClick={() => go({ group: group?.id || groupKey(c) })}>
                     {group
@@ -607,7 +613,8 @@ export function Explorer() {
   const sort = params.get('sort')
   const order = canRank && (sort === 'meet' || sort === 'ranked') ? sort : undefined
   const readiness = canRank ? facets.find((k) => k === params.get('readiness')) : undefined
-  const group = index?.groups.get(params.get('group') || '')
+  const groupId = params.get('group') || ''
+  const group = index?.groups.get(groupId)
   const person = index?.byId.get(params.get('id') || '')
   useEffect(() => {
     const controller = new AbortController()
@@ -722,19 +729,18 @@ export function Explorer() {
   const open = (id: string) => navigate(view === 'Home' ? { view, id } : { id }, 'person')
   const go = (values: Record<string, string>) => navigate(values)
   const literal = params.get('literal') === '1'
-  const repeat = !!group && params.get('repeat') === '1'
   const scope = useMemo<Scope>(
-    () => ({ field, team: team?.name, group: group?.id, readiness, order, repeat }),
-    [field, team, group, readiness, order, repeat]
+    () => ({ field, team: team?.name, group: groupId, readiness, order }),
+    [field, team, groupId, readiness, order]
   )
   const chooseSearch = (values: Record<string, string>) =>
     navigate(values, values.id ? 'person' : 'filter')
   const results = useMemo(
     () =>
       view === 'People' && index
-        ? searchDirectory(index, q, field, team?.name, group?.id, readiness, order, literal, repeat)
+        ? searchDirectory(index, q, field, team?.name, groupId, readiness, order, literal)
         : undefined,
-    [index, q, field, team, group, view, readiness, order, literal, repeat]
+    [index, q, field, team, groupId, view, readiness, order, literal]
   )
   const resolved =
     results?.resolved ?? (view === 'Companies' && index && !literal ? resolveQuery(index, q) : q)
@@ -775,16 +781,13 @@ export function Explorer() {
             ))
       )) ||
     []
-  const sources =
-    (view === 'Networks' &&
-      ['all', 'communities'].includes(networkType(params)) &&
-      params.get('repeat') !== '1' &&
-      directory?.sources.filter((s) => matches(fold(s.name), words, true))) ||
-    []
   const size = view === 'People' ? rows.length : companies.length
   const title =
-    team?.name || group?.name || (order === 'meet' ? 'Meet first' : order ? 'All reviewed' : view)
-  const filtered = !!(q || field || repeat || readiness)
+    team?.name ||
+    group?.name ||
+    (groupId && index ? 'Network unavailable' : '') ||
+    (order === 'meet' ? 'Meet first' : order ? 'All reviewed' : view)
+  const filtered = !!(q || field || readiness)
   const samples =
     view === 'People'
       ? ['Reinforcement learning', 'Robotics', 'AI coding agents', 'Olympiad', 'Jmail']
@@ -825,7 +828,7 @@ export function Explorer() {
       <main className="ex-width">
         <div className="ex-intro">
           {!group && !team && <Tide />}
-          {(team || group) && (
+          {(team || groupId) && (
             <div className="ex-crumbs">
               <button
                 className="ex-back"
@@ -836,7 +839,6 @@ export function Explorer() {
                       : {
                           view: 'Networks',
                           type: params.get('type') || '',
-                          repeat: repeat ? '1' : '',
                           page: params.get('fromPage') || '',
                           q: params.get('fromQuery') || '',
                         }
@@ -854,7 +856,7 @@ export function Explorer() {
             </div>
           )}
           <h1>{title}</h1>
-          {group && <RustLinks name={group.name} go={go} repeat={repeat} />}
+          {group && <RustLinks name={group.name} go={go} />}
         </div>
         {canRank && (
           <div className="ex-order">
@@ -916,28 +918,10 @@ export function Explorer() {
             </label>
           )}
         </SearchMenu>
-        {group && (
-          <div className="network-types">
-            <RepeatFilter
-              active={repeat}
-              toggle={() => navigate({ repeat: repeat ? '' : '1' }, 'filter')}
-            />
-          </div>
-        )}
         {view === 'Networks' ? (
           <>
             <NetworkList params={params} result={index && networkPage(index, params)} go={go} />
             {!index && status}
-            {!!sources.length && (
-              <section className="ex-directories">
-                <h2>Program directories</h2>
-                {sources.map((s) => (
-                  <a key={s.url} target="_blank" rel="noreferrer" href={s.url}>
-                    {s.name} <ArrowUpRight />
-                  </a>
-                ))}
-              </section>
-            )}
           </>
         ) : (
           <>
@@ -968,7 +952,7 @@ export function Explorer() {
                   className="ex-clear"
                   onClick={() =>
                     group
-                      ? navigate({ q: '', field: '', repeat: '', readiness: '' }, 'filter')
+                      ? navigate({ q: '', field: '', readiness: '' }, 'filter')
                       : go({ view, sort: order || '', team: team?.name || '' })
                   }
                 >
@@ -1027,7 +1011,9 @@ export function Explorer() {
             ) : (
               <>
                 <div className={'ex-section' + (showScore ? ' ex-evidence-grid' : '')}>
-                {team?.name === 'Ithaca' && <small>Contributions alone do not establish employment.</small>}
+                  {team?.name === 'Ithaca' && (
+                    <small>Contributions alone do not establish employment.</small>
+                  )}
                   <h2 aria-live="polite">
                     {count(size)}{' '}
                     {size === 1
@@ -1057,21 +1043,7 @@ export function Explorer() {
                   )}
                 </div>
                 {!size &&
-                  (group && repeat ? (
-                    <div className="ex-empty">
-                      <p>No repeat contributors match these filters.</p>
-                      <button
-                        onClick={() =>
-                          navigate(
-                            { q: '', repeat: '', field: '', readiness: '', sort: '' },
-                            'filter'
-                          )
-                        }
-                      >
-                        Show everyone in this network
-                      </button>
-                    </div>
-                  ) : view === 'People' && q.trim() && !competition ? (
+                  (view === 'People' && q.trim() && !competition ? (
                     <SearchAlternatives
                       index={index}
                       q={resolved}

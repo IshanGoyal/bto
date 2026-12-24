@@ -1,4 +1,4 @@
-import { fold, groupKey, type PublicIndex, type PublicPerson } from './directory'
+import { fold, workKey, type PublicIndex, type PublicPerson } from './directory'
 
 type Feature = { key: string; label: string; weight: number }
 type Matches = Map<string, PublicPerson[]>
@@ -49,7 +49,7 @@ function features(p: PublicPerson, index: PublicIndex) {
       add('event:' + event, c.title, 4)
     }
     if (c.kind !== 'Project' && c.kind !== 'Paper') continue
-    add('work:' + groupKey(c), c.title, 60)
+    if (c.url && c.title) add('work:' + workKey(c), c.title, 60)
     if (c.specialty) add('topic:' + fold(c.specialty), c.specialty, 10)
     for (const topic of c.topics || []) add('topic:' + fold(topic), topic, 10)
     terms(c.title.replace(/ · US \d+$/i, ''))

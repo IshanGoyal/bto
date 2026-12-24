@@ -2,7 +2,8 @@ import {
   repositoryTags,
   communityProject,
   fold,
-  matches, networkSearchName,
+  matches,
+  networkSearchName,
   terms,
   type Group,
   type PublicIndex,
@@ -41,35 +42,29 @@ export function categoryFor(g: Pick<Group, 'kind' | 'name' | 'url' | 'role'>): C
   return 'product'
 }
 
-export function networkPage(
-  index: Pick<PublicIndex, 'networks' | 'repeatIds'>,
-  params: URLSearchParams
-) {
+export function networkPage(index: Pick<PublicIndex, 'networks'>, params: URLSearchParams) {
   const type = networkType(params)
-  const repeat = params.get('repeat') === '1'
   const words = terms((params.get('q') || '').trim())
   const counts = { all: 0, communities: 0, research: 0, product: 0 }
   const items = index.networks.flatMap((g) => {
     const category = categoryFor(g)
     if (
       !matches(
-        fold([networkSearchName(g), g.kind, networkTypes[category], repositoryTags(g.url)].join(' ')),
+        fold(
+          [networkSearchName(g), g.kind, networkTypes[category], repositoryTags(g.url)].join(' ')
+        ),
         words,
         true
       )
     )
       return []
-    const count = repeat ? g.ids.filter((id) => index.repeatIds.has(id)).length : g.ids.length
+    const count = g.ids.length
     if (!count) return []
     counts.all++
     counts[category]++
     if (type !== 'all' && type !== category) return []
     return [{ name: g.name, id: g.id, kind: g.kind, category, count }]
   })
-  if (repeat)
-    items.sort(
-      (a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
-    )
   const pages = Math.ceil(items.length / networkPageSize)
   const page = Math.max(1, Math.min(pages, Math.floor(Number(params.get('page'))) || 1))
   const start = (page - 1) * networkPageSize

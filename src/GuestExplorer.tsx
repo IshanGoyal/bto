@@ -1,5 +1,5 @@
 import { YCBadge } from './YCBadge'
-import { NetworkList, RepeatFilter, RustLinks } from './NetworkList'
+import { NetworkList, RustLinks } from './NetworkList'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, FileText } from 'lucide-react'
 import { directoryParams, directoryView, directoryLink, views } from './routes'
@@ -36,17 +36,15 @@ export function GuestExplorer() {
   const page = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const type = params.get('type') || ''
-  const repeat = (group || view === 'Networks') && params.get('repeat') === '1' ? '1' : ''
   const networkState = {
     type,
-    repeat,
     fromPage: params.get('fromPage') || '',
     fromQuery: params.get('fromQuery') || '',
   }
   const key =
     view === 'Networks'
-      ? new URLSearchParams({ view, q, type, repeat, page: params.get('page') || '1' }).toString()
-      : new URLSearchParams({ view, q, field, team, group, repeat }).toString()
+      ? new URLSearchParams({ view, q, type, page: params.get('page') || '1' }).toString()
+      : new URLSearchParams({ view, q, field, team, group }).toString()
   function go(v: Record<string, string>, replace = false) {
     const next = new URLSearchParams(Object.entries(v).filter(([, value]) => !!value))
     if (replace) history.replaceState(null, '', directoryLink(next))
@@ -232,7 +230,6 @@ export function GuestExplorer() {
                       : {
                           view: 'Networks',
                           type: params.get('type') || '',
-                          repeat: repeat ? '1' : '',
                           page: params.get('fromPage') || '',
                           q: params.get('fromQuery') || '',
                         }
@@ -244,7 +241,7 @@ export function GuestExplorer() {
               </button>
             )}
             <h1>{team || data?.group || view}</h1>
-            {data?.group && <RustLinks name={data.group} go={go} repeat={!!repeat} />}
+            {data?.group && <RustLinks name={data.group} go={go} />}
           </div>
           <SearchMenu
             remote
@@ -254,7 +251,7 @@ export function GuestExplorer() {
             value={q}
             change={(q) => filter({ q })}
             go={(v) => (v.id ? open(v.id) : go(v))}
-            scope={{ field, team, group, repeat: !!repeat }}
+            scope={{ field, team, group }}
           >
             {view !== 'Networks' && (
               <label className="ex-select">
@@ -274,14 +271,6 @@ export function GuestExplorer() {
               </label>
             )}
           </SearchMenu>
-          {group && (
-            <div className="network-types">
-              <RepeatFilter
-                active={!!repeat}
-                toggle={() => filter({ repeat: repeat ? '' : '1' })}
-              />
-            </div>
-          )}
           {view === 'Networks' ? (
             <>
               <NetworkList params={params} result={data?.networkPage} go={go} />
@@ -298,7 +287,9 @@ export function GuestExplorer() {
               </div>
               {data && (
                 <div className="ex-section">
-                {team === 'Ithaca' && <small>Contributions alone do not establish employment.</small>}
+                  {team === 'Ithaca' && (
+                    <small>Contributions alone do not establish employment.</small>
+                  )}
                   <h2 aria-live="polite">
                     {count(total)}{' '}
                     {total === 1
@@ -336,16 +327,7 @@ export function GuestExplorer() {
               )}
               {status ||
                 (!total ? (
-                  group && repeat ? (
-                    <div className="ex-empty">
-                      <p>No repeat contributors match these filters.</p>
-                      <button onClick={() => filter({ repeat: '', q: '', field: '' })}>
-                        Show everyone in this network
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="ex-empty">No matches in this view.</p>
-                  )
+                  <p className="ex-empty">No matches in this view.</p>
                 ) : (
                   shown < total && (
                     <button className="outline ex-more" onClick={() => more(shown)}>
