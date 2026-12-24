@@ -154,12 +154,23 @@ if (process.argv.includes('--production-edition')) {
     assert(row.credits.every(c => profile.credits.some(w => w.url === c.url && w.title === c.title)))
   }
   assert.equal(ids.size, 13106)
+  const programs = JSON.parse(gunzipSync(readFileSync('.cloud/owner/guest-programs.gz')))
+  inspect(programs)
+  assert.equal(new Set(programs.people.map(p => p.id)).size, 106)
+  for (const row of programs.people) {
+    assert(row.credits.every(c => ['www.businesswire.com','neo.com','www.zfellows.com','www.southparkcommons.com'].includes(new URL(c.url).hostname)))
+    if (!ids.has(row.id)) data.people.push(row)
+    ids.add(row.id)
+  }
+  assert.equal(ids.size, 13195)
+  for (const [group,total] of Object.entries({rust:131,porto:17,thiel:27,'z-fellows':36,neo:9,spc:36}))
+    assert.equal(query(new URLSearchParams({view:'People',group})).total,total)
   assert.equal(query(new URLSearchParams({view: 'People', group: 'paradigm-review'})).total, 0)
 
   const networks = query(
     new URLSearchParams({ view: 'Networks', type: 'product', page: '1', q: 'Rust' })
   ).networkPage
-  assert.equal(networks.rows.find((r) => r.name === 'Rust compiler')?.count, 79)
+  assert.equal(networks.rows.find((r) => r.name === 'Rust')?.count, 131)
   assert.equal(
     query(new URLSearchParams({ view: 'Networks', page: '1', q: 'Supabase Knowledge Base' })).total,
     0

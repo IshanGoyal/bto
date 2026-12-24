@@ -224,6 +224,18 @@ async function loadGuestIndex() {
     for (const c of row.credits)
       if (!prior.credits.some(old => old.url === c.url && old.title === c.title)) prior.credits.push(c)
   }
+  const programs = await checked('.cloud/owner/guest-programs.gz', '65c699812a8c08853ede4bf50de1fc63efb4327fb5c1000c0a580bd9daae40c1')
+  for (const row of programs.people) {
+    const prior = profiles.get(row.id)
+    if (!prior) {
+      profiles.set(row.id, row)
+      continue
+    }
+    if (prior.name !== row.name) throw Error('Program identity mismatch')
+    for (const field of ['fields', 'tags', 'teams'] as const)
+      prior[field] = [...new Set([...prior[field], ...row[field]])]
+    prior.credits.push(...row.credits)
+  }
   base.people = [...profiles.values()]
   return guestIndex(base)
 }

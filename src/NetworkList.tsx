@@ -64,9 +64,13 @@ export function NetworkList({ params, result, go }: Props) {
                   {networkTypes[g.category]}
                   {g.kind === 'X list'
                     ? ' · Self-reported fellows'
-                    : ecosystem.slice(1).some(([name]) => name === g.name)
-                      ? ' · 3+ commits'
-                      : ''}
+                    : g.id === 'rust'
+                      ? ' · Compiler and repository'
+                      : g.id === 'porto'
+                        ? ' · Includes Porto Relay'
+                        : ecosystem.slice(1).some(([name]) => name === g.name)
+                          ? ' · 3+ commits'
+                          : ''}
                 </small>
               </span>
               <span>
@@ -109,14 +113,12 @@ export function NetworkList({ params, result, go }: Props) {
 
 // These are links between projects, never shared membership claims.
 const ecosystem = [
-  ['Rust compiler', 'https://rust-lang.org/governance/teams/compiler/'],
-  ['Rust repository', 'https://github.com/rust-lang/rust'],
+  ['Rust', 'rust'],
   ['Reth', 'https://github.com/paradigmxyz/reth'],
   ['Foundry', 'https://github.com/foundry-rs/foundry'],
   ['Alloy', 'https://github.com/alloy-rs/alloy'],
   ['Odyssey', 'https://github.com/ithacaxyz/odyssey'],
-  ['Porto Relay', 'https://github.com/ithacaxyz/relay'],
-  ['Porto', 'https://github.com/ithacaxyz/porto'],
+  ['Porto', 'porto'],
 ]
 export function RustLinks({ name, go }: { name: string; go: Props['go'] }) {
   if (!ecosystem.some(([title]) => title === name)) return null
@@ -130,7 +132,7 @@ export function RustLinks({ name, go }: { name: string; go: Props['go'] }) {
             key={url}
             onClick={() =>
               go({
-                group: url + '|' + title.toLowerCase(),
+                group: url.startsWith('https://') ? url + '|' + title.toLowerCase() : url,
                 type: 'product',
               })
             }

@@ -169,7 +169,11 @@ export function GuestExplorer() {
           <span className="ex-work">
             <FileText />
             <span>
-              {p.role === p.work.role ? p.work.title : [p.work.role, p.work.title].join(' · ')}
+              {group && p.work.kind === 'Achievement' && !p.work.result
+                ? [p.work.specialty, p.work.year].filter(Boolean).join(' · ') || p.work.title
+                : p.role === p.work.role
+                  ? p.work.title
+                  : [p.work.role, p.work.title].join(' · ')}
             </span>
           </span>
           <ChevronRight />

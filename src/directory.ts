@@ -165,6 +165,11 @@ export function displayRole(p: Pick<PublicPerson, 'role' | 'org'>, work: PublicC
   return creditRole(work)
 }
 export function networkSearchName({ id, name }: Pick<Group, 'id' | 'name'>) {
+  if (id === 'rust') return 'Rust compiler repository rustc'
+  if (id === 'porto') return 'Porto Relay Ithaca'
+  if (id === 'spc') return 'South Park Commons SPC'
+  if (id === 'thiel') return 'Thiel Fellows Fellowship'
+  if (id === 'z-fellows') return 'Z Fellows ZFellows'
   return id === 'yc' ? 'YC ' + name : name
 }
 
@@ -172,9 +177,32 @@ export function workKey(c: PublicCredit) {
   return (repositoryURL(c.url) || c.url) + '|' + fold(c.title)
 }
 
+// One roster for related projects. Keep the original credit and source on each profile.
+const mergedProjects = new Map([
+  ['https://rust-lang.org/governance/teams/compiler/|rust compiler', 'rust'],
+  ['https://github.com/rust-lang/rust|rust repository', 'rust'],
+  ['https://github.com/ithacaxyz/porto|porto', 'porto'],
+  ['https://github.com/ithacaxyz/relay|porto relay', 'porto'],
+])
+const programs = new Map([
+  ['Thiel Fellows', ['thiel', 'Thiel Fellow']],
+  ['Z Fellows', ['z-fellows', 'Z Fellows alum']],
+  ['Neo Scholars', ['neo', 'Neo Scholar']],
+  ['South Park Commons', ['spc', 'SPC member']],
+])
+const projectEvidence = new Set([
+  'Instacart|Blueberry',
+  'AssemblyAI|Universal-1 multilingual speech recognition',
+  'AssemblyAI|Universal-2 speech recognition and transcript formatting',
+])
+
 // Preserve every credit on the profile. Only team evidence creates membership.
 export function groupKey(c: PublicCredit) {
+  const program = programs.get(c.title)
+  if (program) return c.kind === 'Achievement' && c.role === program[1] ? program[0] : ''
+  if (projectEvidence.has(c.org + '|' + c.title)) return ''
   const key = workKey(c)
+  const merged = mergedProjects.get(key)
   if (c.title.endsWith(' · X list'))
     return c.role === 'Self-reported fellow' && communityProject(c.title.replace(' · X list', ''))
       ? key
@@ -184,7 +212,7 @@ export function groupKey(c: PublicCredit) {
   if (communityProject(c.title)) return /^(?:(?:co-)?founder|fellow)$/i.test(c.role) ? key : ''
   if (repositoryURL(c.url)) {
     const commits = Number(c.role.match(/^(?:Contributor · )?(\d+) commits?$/)?.[1])
-    return commits >= 3 ? key : ''
+    return commits >= 3 ? merged || key : ''
   }
   // A founding pair, patent, talk, byline or hack-week entry alone is not a product team.
   if (
@@ -200,7 +228,7 @@ export function groupKey(c: PublicCredit) {
     !/contributor|maintainer|engineer|lead/i.test(c.role)
   )
     return ''
-  return key
+  return merged || key
 }
 export function communityProject(title: string) {
   return /^(hackher house|.* hacker house|.* fellowship( \d{4})?)$/.test(fold(title))
@@ -225,8 +253,11 @@ export function indexDirectory(data: Directory) {
       if (p.programCheck === 'Paradigm Fellowship') {
         const id = 'paradigm-review'
         const pending = groups.get(id) || {
-          id, name: 'Private · Paradigm Fellowship to verify', kind: 'Directory',
-          url: 'https://www.paradigm.xyz/', ids: [] as string[],
+          id,
+          name: 'Private · Paradigm Fellowship to verify',
+          kind: 'Directory',
+          url: 'https://www.paradigm.xyz/',
+          ids: [] as string[],
         }
         pending.ids.push(p.id)
         groups.set(id, pending)
@@ -254,9 +285,17 @@ export function indexDirectory(data: Directory) {
               : 'Directory'
         const g = groups.get(key) || {
           id: key,
-          name: c.title.replace(' · X list', ''),
+          name:
+            key === 'rust' ? 'Rust' : key === 'porto' ? 'Porto' : c.title.replace(' · X list', ''),
           kind,
-          url: repositoryURL(c.url) || c.url,
+          url:
+            key === 'rust'
+              ? 'https://github.com/rust-lang/rust'
+              : key === 'porto'
+                ? 'https://github.com/ithacaxyz/porto'
+                : key === 'thiel'
+                  ? 'https://thielfellowship.org/'
+                  : repositoryURL(c.url) || c.url,
           role: c.role,
           ids: [] as string[],
         }
@@ -343,6 +382,11 @@ export function indexDirectory(data: Directory) {
     (a, b) =>
       b.ids.length - a.ids.length || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
   )
+  // Resolve existing links after enumeration so aliases never inflate counts.
+  for (const [alias, id] of mergedProjects) {
+    const group = groups.get(id)
+    if (group) groups.set(alias, group)
+  }
   // Autocomplete counts use the very same rows and evidence as a committed search.
   // Start a company query with its credited people rather than scanning every person.
   const byCompany = new Map<string, typeof rows>()
@@ -519,6 +563,7 @@ export function searchDirectory(
     return !readiness || facts.includes(readiness)
   }
   let total = 0
+  group = mergedProjects.get(group) || group
   const groupIds = group ? new Set(index.groups.get(group)?.ids) : undefined
   const rosterIds = team ? new Set(index.roster.get(team)) : undefined
   const fullName = query.includes(' ') && index.exactNames.has(query)
@@ -568,7 +613,7 @@ export function searchDirectory(
           : undefined
       return work ? { ...row, work } : row
     })
-  if (group && repositoryURL(filtered[0]?.work.url || '')) {
+  if (group && group !== 'rust' && repositoryURL(filtered[0]?.work.url || '')) {
     const commits = (c: PublicCredit) => Number(c.role.match(/(\d+) commits?$/)?.[1] || 0)
     filtered.sort((a, b) => commits(b.work) - commits(a.work))
   }
