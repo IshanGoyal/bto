@@ -21,6 +21,7 @@ export type PublicCredit = {
   family?: string
 }
 export type PublicPerson = {
+  programCheck?: 'Paradigm Fellowship'
   ycBatches?: string[]
   ycReview?: {
     research?: {
@@ -221,6 +222,15 @@ export function indexDirectory(data: Directory) {
     .map((p) => {
       for (const field of new Set(p.fields))
         fieldCounts.set(field, (fieldCounts.get(field) || 0) + 1)
+      if (p.programCheck === 'Paradigm Fellowship') {
+        const id = 'paradigm-review'
+        const pending = groups.get(id) || {
+          id, name: 'Private · Paradigm Fellowship to verify', kind: 'Directory',
+          url: 'https://www.paradigm.xyz/', ids: [] as string[],
+        }
+        pending.ids.push(p.id)
+        groups.set(id, pending)
+      }
       if (p.ycBatches?.length) {
         const yc = groups.get('yc') || {
           id: 'yc',

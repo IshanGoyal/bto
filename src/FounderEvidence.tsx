@@ -35,7 +35,7 @@ export function FounderEvidence({
   foundingSource: prior,
 }: Props) {
   const score = readinessAssessment(
-    { basis, readiness, credits, foundingSource: prior },
+    { basis, readiness, credits, activeFounder, foundingSource: prior },
     dateInLA()
   )
   const founderSource =

@@ -57,6 +57,7 @@ const contributors = new Set([
 export const isContributor = (role?: string) => !!role && contributors.has(role)
 
 export type EvidenceProfile = {
+  activeFounder?: boolean
   foundingSource?: string
   basis?: import('./priority').FounderBasis
   readiness?: Readiness

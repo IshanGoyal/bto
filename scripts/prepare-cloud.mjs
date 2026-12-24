@@ -18,7 +18,7 @@ try {
 } catch {
   console.warn('Optional models unavailable. Using the full-text index.')
 }
-for (const file of ['guest-supplement.gz', 'guest-yc.gz', 'guest-oss.gz']) {
+for (const file of ['guest-supplement.gz', 'guest-yc.gz', 'guest-oss.gz', 'guest-sora.gz']) {
   if (fs.existsSync(file)) {
     fs.mkdirSync(root + '/owner', { recursive: true })
     fs.copyFileSync(file, root + '/owner/' + file)

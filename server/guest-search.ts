@@ -210,6 +210,20 @@ async function loadGuestIndex() {
       if (!prior.credits.some((old) => old.url === c.url && old.title === c.title))
         prior.credits.push(c)
   }
+  // Only signed-off team credits, independently pinned from the owner catalog.
+  const sora = await checked('.cloud/owner/guest-sora.gz', '5c04021299637a3fd13b89bbc85de6776ae00278a826549e2f3b6752f25c574f')
+  for (const row of sora.people) {
+    const prior = profiles.get(row.id)
+    if (!prior) {
+      profiles.set(row.id, row)
+      continue
+    }
+    if (prior.name !== row.name) throw Error('Project credit identity mismatch')
+    for (const field of ['fields', 'teams'] as const)
+      prior[field] = [...new Set([...prior[field], ...row[field]])]
+    for (const c of row.credits)
+      if (!prior.credits.some(old => old.url === c.url && old.title === c.title)) prior.credits.push(c)
+  }
   base.people = [...profiles.values()]
   return guestIndex(base)
 }

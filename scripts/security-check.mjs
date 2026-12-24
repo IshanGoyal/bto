@@ -59,7 +59,7 @@ for (const route of ['directory', 'owner-reviews', 'saved', 'photo', 'public-wor
   }
 }
 const forbidden =
-  /^(?:position|ycReview|notes?|email|phone|socialLinks|socialChecks|owner|basis|readiness|founder|activeFounder|roleProof|reviews?|score|watch|saved|secret|token|password)$/i
+  /^(?:programCheck|returning|position|ycReview|notes?|email|phone|socialLinks|socialChecks|owner|basis|readiness|founder|activeFounder|roleProof|reviews?|score|watch|saved|secret|token|password)$/i
 function inspect(obj) {
   if (typeof obj === 'string') {
     assert(!/bookface/i.test(obj), 'Private reference in guest output')
@@ -141,6 +141,21 @@ if (process.argv.includes('--production-edition')) {
     ids.add(p.id)
   }
   assert.equal(ids.size, 13002)
+  const sora = JSON.parse(gunzipSync(readFileSync('.cloud/owner/guest-sora.gz')))
+  inspect(sora)
+  assert.equal(new Set(sora.people.map(p => p.id)).size, 127)
+  assert.equal(sora.people.length, 127)
+  for (const row of sora.people) {
+    assert(row.credits.every(c => ['openai.com', 'timesofindia.indiatimes.com'].includes(new URL(c.url).hostname)))
+    if (!ids.has(row.id)) data.people.push(row)
+    ids.add(row.id)
+    const { profile } = query(new URLSearchParams({view: 'Profile', id: row.id}))
+    assert(profile && profile.name === row.name)
+    assert(row.credits.every(c => profile.credits.some(w => w.url === c.url && w.title === c.title)))
+  }
+  assert.equal(ids.size, 13106)
+  assert.equal(query(new URLSearchParams({view: 'People', group: 'paradigm-review'})).total, 0)
+
   const networks = query(
     new URLSearchParams({ view: 'Networks', type: 'product', page: '1', q: 'Rust' })
   ).networkPage

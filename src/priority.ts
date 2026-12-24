@@ -15,6 +15,8 @@ export type FounderBasis = {
   execution: 'release' | 'project' | 'research' | 'writing' | 'talk'
   role?: string
   prior?: boolean
+  // Explicit owner review of a repeat founder. Past work alone cannot opt someone in.
+  returning?: true
   foundingSource?: string
   repeat?: 'independent' | 'supporting'
   sources: Citation[]
@@ -72,19 +74,26 @@ export function scoreLabel({ value, upper }: Assessment) {
   return value === upper ? value.toFixed(1) : value.toFixed(1) + '–' + upper.toFixed(1)
 }
 
+function excludedFounder(p: EvidenceProfile) {
+  if (p.activeFounder) return true
+  const reviewed = p.basis?.returning && p.basis.prior && p.basis.emerging &&
+    p.basis.repeat === 'independent' && new Set(p.basis.sources.map(s => s.url)).size >= 2
+  return hasFoundingRole(p) && !reviewed
+}
+
 export function founderScore(basis: FounderBasis, date: string) {
-  if (hasFoundingRole({ basis })) return { value: 'N/A' as const }
+  if (excludedFounder({ basis })) return { value: 'N/A' as const }
   return assess(basis, date)
 }
 
 export function readinessAssessment(p: EvidenceProfile, date: string) {
-  if (hasFoundingRole(p)) return 'N/A'
+  if (excludedFounder(p)) return 'N/A'
   return p.basis ? assess(p.basis, date) : 'Unknown'
 }
 
 export type Order = 'meet' | 'ranked'
 export function eligible(p: EvidenceProfile, order: Order) {
-  return !!p.basis && (order === 'ranked' || (p.basis.emerging && !hasFoundingRole(p)))
+  return !!p.basis && (order === 'ranked' || (p.basis.emerging && !excludedFounder(p)))
 }
 
 export function readinessValue(p: EvidenceProfile, date: string) {
