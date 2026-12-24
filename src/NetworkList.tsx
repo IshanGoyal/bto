@@ -6,7 +6,6 @@ import {
   Network,
   Users,
   ArrowDown,
-  PlayCircle,
   Repeat2,
 } from 'lucide-react'
 import { networkTypes, networkType, type networkPage, type NetworkType } from './networkPage'
@@ -81,12 +80,12 @@ export function NetworkList({ params, result, go }: Props) {
                 })
               }
             >
-              {g.id === 'yc' ? <YCBadge /> : g.category === 'research' ? (
+              {g.id === 'yc' ? (
+                <YCBadge />
+              ) : g.category === 'research' ? (
                 <FileText />
               ) : g.category === 'product' ? (
                 <Network />
-              ) : g.category === 'content' ? (
-                <PlayCircle />
               ) : (
                 <Users />
               )}
@@ -132,5 +131,50 @@ export function NetworkList({ params, result, go }: Props) {
         </>
       )}
     </section>
+  )
+}
+
+// These are links between projects, never shared membership claims.
+const ecosystem = [
+  ['Rust compiler', 'https://rust-lang.org/governance/teams/compiler/'],
+  ['Rust repository', 'https://github.com/rust-lang/rust'],
+  ['Reth', 'https://github.com/paradigmxyz/reth'],
+  ['Foundry', 'https://github.com/foundry-rs/foundry'],
+  ['Alloy', 'https://github.com/alloy-rs/alloy'],
+  ['Odyssey', 'https://github.com/ithacaxyz/odyssey'],
+  ['Porto Relay', 'https://github.com/ithacaxyz/relay'],
+  ['Porto', 'https://github.com/ithacaxyz/porto'],
+]
+export function RustLinks({
+  name,
+  go,
+  repeat,
+}: {
+  name: string
+  go: Props['go']
+  repeat: boolean
+}) {
+  if (!ecosystem.some(([title]) => title === name)) return null
+  return (
+    <nav className="related-projects" aria-label="Related open-source projects">
+      <span>Related projects</span>
+      {ecosystem
+        .filter(([title]) => title !== name)
+        .map(([title, url]) => (
+          <button
+            key={url}
+            onClick={() =>
+              go({
+                group: url + '|' + title.toLowerCase(),
+                type: 'product',
+                repeat: repeat ? '1' : '',
+              })
+            }
+          >
+            {title}
+          </button>
+        ))}
+      <button onClick={() => go({ team: 'Ithaca' })}>Ithaca contributors</button>
+    </nav>
   )
 }

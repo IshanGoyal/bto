@@ -1,6 +1,7 @@
 import { YCBadge } from './YCBadge'
+import { creditRole, displayRole } from './directory'
 import { networkPage, networkType } from './networkPage'
-import { NetworkList, RepeatFilter } from './NetworkList'
+import { NetworkList, RepeatFilter, RustLinks } from './NetworkList'
 import { directoryLink as link, directoryParams, directoryView, views } from './routes'
 import { normalizeDirectory, reviewedDirectory } from './reviewed-directory'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -359,12 +360,22 @@ export function PublicProfile({
                 links={rising ? liveSocialLinks(p, dateInLA()) : p.socialLinks}
               />
             </div>
-            <p>{[p.role, p.org].filter(Boolean).join(' · ')}</p>
+            <p>
+              {[
+                match?.org && match.org !== p.org
+                  ? creditRole(match)
+                  : displayRole(p, firstCredit || credits[0] || p.credits[0]),
+                match?.org || p.org,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
           </div>
         </div>
         {p.ycBatches?.length ? (
           <button type="button" className="yc-link" onClick={() => go({ group: 'yc' })}>
-            <YCBadge batches={p.ycBatches} /> Y Combinator · {p.ycBatches.join(' · ')} <ArrowUpRight size={13} />
+            <YCBadge batches={p.ycBatches} /> Y Combinator · {p.ycBatches.join(' · ')}{' '}
+            <ArrowUpRight size={13} />
           </button>
         ) : null}
         {!guest && p.ycReview && (
@@ -374,7 +385,9 @@ export function PublicProfile({
             <p>{p.ycReview.note}</p>
             {p.ycReview.acquired && <small>Companies acquired · {p.ycReview.acquired}</small>}
             {p.ycReview.ended && <small>Last recorded role end · {p.ycReview.ended}</small>}
-            <small>{p.ycReview.active} active YC founder roles recorded · {p.ycReview.date}</small>
+            <small>
+              {p.ycReview.active} active YC founder roles recorded · {p.ycReview.date}
+            </small>
           </section>
         )}
         <div className="ex-tags">
@@ -429,7 +442,7 @@ export function PublicProfile({
               })}
           </>
         )}
-        {credits.length > 0 && <h3>Work and sources</h3>}
+        {credits.length > 0 && <h3>Work and evidence</h3>}
         {credits.map((c, i) => {
           const Icon = kindIcon[c.kind]
           const group = index.groups.get(groupKey(c))
@@ -438,7 +451,9 @@ export function PublicProfile({
           const proof = c.roleProof
           const linkedRole =
             proof && href && proof.url.replace(/\/$/, '') === href.replace(/\/$/, '')
-          const detail = [c.specialty, c.role, creditDate(c)].filter(Boolean).join(' · ')
+          const detail = [c.org !== p.org ? c.org : '', c.specialty, creditRole(c), creditDate(c)]
+            .filter(Boolean)
+            .join(' · ')
           return (
             <div className="ex-source" key={i}>
               <Icon />
@@ -483,9 +498,14 @@ export function PublicProfile({
                     </small>
                   )
                 )}
-                {group && (
-                  <button onClick={() => go({ group: group.id })}>
-                    Explore {count(group.ids.length)} people <ArrowRight />
+                {(group ||
+                  (guest &&
+                    /^https:\/\/github\.com\/[^/]+\/[^/]+\/commits\?author=/.test(c.url))) && (
+                  <button onClick={() => go({ group: group?.id || groupKey(c) })}>
+                    {group
+                      ? 'Explore ' + count(group.ids.length) + ' people'
+                      : 'Explore ' + c.title + ' contributors'}{' '}
+                    <ArrowRight />
                   </button>
                 )}
               </div>
@@ -744,25 +764,30 @@ export function Explorer() {
       : view === 'Companies'
         ? ['Anthropic', 'Cursor', 'SpaceX', 'Figure']
         : ['Jmail', 'Macrogrants', 'Paradigm', 'Composer']
-  const subtitle = group?.id === 'yc' ? 'YC founders across batches. Private research is visible only to you.' : team
-    ? order === 'meet'
-      ? 'Emerging builders ranked by documented work. Known founders are excluded.'
-      : 'Explore the team, past members, and their work.'
-    : group
-      ? group.kind === 'X list'
-        ? 'Public X list · Participation unconfirmed'
-        : group.kind === 'Directory'
-          ? 'Directory members'
-          : 'Contributors'
-      : view === 'People'
+  const subtitle =
+    group?.id === 'yc'
+      ? 'YC founders across batches. Private research is visible only to you.'
+      : team
         ? order === 'meet'
-          ? 'Emerging builders and their recent work.'
-          : order
-            ? 'Explore people whose work we’ve reviewed and follow the links to the original sources.'
-            : 'Search for future founders by name, role, company, or what they’ve built.'
-        : view === 'Companies'
-          ? 'Explore the teams and alumni behind each company.'
-          : 'Explore communities and the people behind research, products and content.'
+          ? 'Emerging builders ranked by documented work. Known founders are excluded.'
+          : team.name === 'Ithaca'
+            ? 'Project contributors and public affiliations. Contributions alone do not establish employment.'
+            : 'Explore the team, past members, and their work.'
+        : group
+          ? group.kind === 'X list'
+            ? 'Public X list · Participation unconfirmed'
+            : group.kind === 'Directory'
+              ? 'Directory members'
+              : 'Contributors'
+          : view === 'People'
+            ? order === 'meet'
+              ? 'Emerging builders and their recent work.'
+              : order
+                ? 'Explore people whose work we’ve reviewed and follow the links to the original sources.'
+                : 'Search for future founders by name, role, company, or what they’ve built.'
+            : view === 'Companies'
+              ? 'Explore the teams and alumni behind each company.'
+              : 'Explore communities, research teams and the people building products together.'
   const status = (
     <div role="status" className="ex-empty">
       {failure ? (
@@ -818,6 +843,7 @@ export function Explorer() {
             </button>
           )}
           <h1>{title}</h1>
+          {group && <RustLinks name={group.name} go={go} repeat={repeat} />}
           <p>
             {subtitle}
             {group && ' · '}
@@ -1082,7 +1108,11 @@ export function Explorer() {
                         facet === 'range' || facet === 'unknown' ? undefined : p.readiness?.[facet]
                       const work =
                         !competition && !queryIntent && i !== undefined ? p.credits[i] : defaultWork
-                      const matched = (!!queryIntent || !!work.specialty) && !competition
+                      const matched =
+                        (!!queryIntent ||
+                          !!work.specialty ||
+                          (!!group && group.id !== 'yc' && work.kind === 'Project')) &&
+                        !competition
                       const affiliation = matched
                         ? work.kind === 'Organization'
                           ? work.title
@@ -1091,8 +1121,8 @@ export function Explorer() {
                       const proof = matched ? work.roleProof : undefined
                       const attribution = matched
                         ? sourceRole(work) ||
-                          [work.specialty, work.role, work.year].filter(Boolean).join(' · ')
-                        : p.role
+                          [work.specialty, creditRole(work), work.year].filter(Boolean).join(' · ')
+                        : displayRole(p, work)
                       const award = work.result
                       const Icon = award ? Medal : kindIcon[work.kind]
                       const first =
@@ -1121,7 +1151,8 @@ export function Explorer() {
                             )}
                             <ProfilePicture src={p.photo?.path} />
                             <span>
-                              {p.name}{p.ycBatches?.length ? <YCBadge batches={p.ycBatches} /> : null}
+                              {p.name}
+                              {p.ycBatches?.length ? <YCBadge batches={p.ycBatches} /> : null}
                               <small>
                                 {competition
                                   ? p.org
@@ -1277,7 +1308,9 @@ export function Explorer() {
         <PublicProfile
           p={person}
           rising={view === 'Home' && sort === 'rising'}
-          match={queryIntent ? rows.find(({ p }) => p.id === person.id)?.work : undefined}
+          match={
+            queryIntent || group || q ? rows.find(({ p }) => p.id === person.id)?.work : undefined
+          }
           key={person.id}
           index={index}
           open={open}

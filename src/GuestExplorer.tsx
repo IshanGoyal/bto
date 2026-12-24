@@ -1,5 +1,5 @@
 import { YCBadge } from './YCBadge'
-import { NetworkList, RepeatFilter } from './NetworkList'
+import { NetworkList, RepeatFilter, RustLinks } from './NetworkList'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, FileText } from 'lucide-react'
 import { directoryParams, directoryView, directoryLink, views } from './routes'
@@ -153,7 +153,8 @@ export function GuestExplorer() {
           <span className="ex-name">
             <ProfilePicture src={p.photo?.path} />
             <span>
-              {p.name}{p.ycBatches?.length ? <YCBadge batches={p.ycBatches} /> : null}
+              {p.name}
+              {p.ycBatches?.length ? <YCBadge batches={p.ycBatches} /> : null}
               <small>
                 {p.fields
                   .map((f) => index?.sectors.get(f))
@@ -170,7 +171,7 @@ export function GuestExplorer() {
           <span className="ex-work">
             <FileText />
             <span>
-              {p.work.role} · {p.work.title}
+              {p.role === p.work.role ? p.work.title : [p.work.role, p.work.title].join(' · ')}
             </span>
           </span>
           <ChevronRight />
@@ -243,14 +244,21 @@ export function GuestExplorer() {
               </button>
             )}
             <h1>{team || data?.group || view}</h1>
+            {data?.group && <RustLinks name={data.group} go={go} repeat={!!repeat} />}
             <p>
-              {group === 'yc' ? 'Explore founders across Y Combinator batches.' : team || group
-                ? 'Current and past roles, collaborators and work credits.'
-                : view === 'People'
-                  ? 'Search for future founders by name, role, company, or what they’ve built.'
-                  : view === 'Companies'
-                    ? 'Explore the teams and alumni behind each company.'
-                    : 'Explore communities and the people behind research, products and content.'}
+              {team === 'Ithaca'
+                ? 'Project contributors and public affiliations. Contributions alone do not establish employment.'
+                : group === 'yc'
+                  ? 'Explore founders across Y Combinator batches.'
+                  : group
+                    ? 'People credited on this work or listed in this community.'
+                    : team
+                      ? 'Current and past roles, collaborators and work credits.'
+                      : view === 'People'
+                        ? 'Search for future founders by name, role, company, or what they’ve built.'
+                        : view === 'Companies'
+                          ? 'Explore the teams and alumni behind each company.'
+                          : 'Explore communities, research teams and the people building products together.'}
             </p>
           </div>
           <SearchMenu
@@ -374,6 +382,9 @@ export function GuestExplorer() {
           guest
           key={id}
           p={profile}
+          match={profile.credits.find(
+            (c) => c.url === data?.people?.find((row) => row.id === id)?.work.url
+          )}
           rising={false}
           index={index}
           open={open}

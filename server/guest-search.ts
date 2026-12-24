@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 import {
   fold,
+  displayRole,
   indexDirectory,
   matches,
   searchDirectory,
@@ -49,7 +50,7 @@ function displayPerson(p: PublicPerson): PublicPerson {
           license: pic.license,
         }
       : undefined
-  const ycBatches = p.ycBatches?.filter(b => typeof b === 'string' && /^[WSPF]\d{2}$/.test(b))
+  const ycBatches = p.ycBatches?.filter((b) => typeof b === 'string' && /^[WSPF]\d{2}$/.test(b))
   return { id, name, org, role, fields, teams, tags, credits, photo, ycBatches }
 }
 export function guestIndex(data: Directory) {
@@ -129,8 +130,11 @@ export function guestIndex(data: Directory) {
       people: page.map(({ p, work }) => ({
         id: p.id,
         name: p.name,
-        org: p.org,
-        role: p.role,
+        org: (group || team || q) && work.org ? work.org : p.org,
+        role:
+          (group || team) && work.kind === 'Project' && work.role.startsWith('Contributor ·')
+            ? work.role
+            : displayRole(p, work),
         fields: p.fields,
         photo: p.photo,
         ycBatches: p.ycBatches,
@@ -150,7 +154,10 @@ export type GuestResults = {
   companies?: { name: string; count: number; focus: string }[]
   networkPage?: ReturnType<typeof networkPage>
   networks?: { name: string; count: number; id: string; kind: string }[]
-  people?: (Pick<PublicPerson, 'name' | 'id' | 'org' | 'role' | 'photo' | 'fields' | 'ycBatches'> & {
+  people?: (Pick<
+    PublicPerson,
+    'name' | 'id' | 'org' | 'role' | 'photo' | 'fields' | 'ycBatches'
+  > & {
     work: PublicCredit
   })[]
 }
@@ -169,8 +176,11 @@ async function loadGuestIndex() {
   ])
   base.people.push(...extra.people)
   base.companies.push(...extra.companies)
-  const yc = await checked('.cloud/owner/guest-yc.gz', '807dcaecb7099a86ad014a1e610e84ae5feb2d47a83bb430c091a7f036b50922')
-  const profiles = new Map(base.people.map(p => [p.id, p]))
+  const yc = await checked(
+    '.cloud/owner/guest-yc.gz',
+    '807dcaecb7099a86ad014a1e610e84ae5feb2d47a83bb430c091a7f036b50922'
+  )
+  const profiles = new Map(base.people.map((p) => [p.id, p]))
   for (const row of yc.people) {
     const prior = profiles.get(row.id)
     if (prior) {
@@ -178,7 +188,26 @@ async function loadGuestIndex() {
       prior.ycBatches = row.ycBatches
       prior.teams = [...new Set([...prior.teams, ...row.teams])]
       prior.credits.push(...row.credits)
-    } else profiles.set(row.id,row)
+    } else profiles.set(row.id, row)
+  }
+  // Only the pinned, public GitHub supplement belongs in the guest index.
+  const oss = await checked(
+    '.cloud/owner/guest-oss.gz',
+    'bd7ecb97f67c2472514a705fc618eb34e171db0f4f4dea917ad5dcf15d1c7ff5'
+  )
+  base.companies.push(...oss.companies)
+  for (const row of oss.people) {
+    const prior = profiles.get(row.id)
+    if (!prior) {
+      profiles.set(row.id, row)
+      continue
+    }
+    if (prior.name !== row.name) throw Error('Open-source identity mismatch')
+    for (const field of ['fields', 'tags', 'teams'] as const)
+      prior[field] = [...new Set([...prior[field], ...row[field]])]
+    for (const c of row.credits)
+      if (!prior.credits.some((old) => old.url === c.url && old.title === c.title))
+        prior.credits.push(c)
   }
   base.people = [...profiles.values()]
   return guestIndex(base)

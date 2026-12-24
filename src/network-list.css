@@ -102,3 +102,21 @@
     margin-left: 0;
   }
 }
+.related-projects {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.related-projects button {
+  border-radius: 16px;
+  border: 1px solid #d3deea;
+  padding: 5px 10px;
+  color: var(--blue);
+}
+.related-projects button:hover {
+  background: #edf4ff;
+}

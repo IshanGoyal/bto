@@ -82,7 +82,7 @@ test('Network pages separate publications and sort all kinds by distinct people 
   }
   const { query } = guestIndex(data)
   const page = (q = '') => query(new URLSearchParams('view=Networks&page=1' + q)).networkPage!
-  assert.deepEqual(page().counts, { communities: 0, research: 14, product: 1, content: 0, all: 15 })
+  assert.deepEqual(page().counts, { communities: 0, research: 14, product: 1, all: 15 })
   assert.equal(page('&type=product').rows[0].name, 'Illustration')
   const first = page('&type=all')
   assert.equal(first.rows.length, 12)
@@ -140,7 +140,7 @@ test('Repeat filtering spans categories, counts a person once and follows the ne
   const { query } = guestIndex(data)
   const page = (repeat: string) =>
     query(new URLSearchParams({ view: 'Networks', page: '1', repeat })).networkPage!
-  assert.deepEqual(page('').counts, { all: 4, communities: 1, research: 1, content: 1, product: 1 })
+  assert.deepEqual(page('').counts, { all: 3, communities: 1, research: 1, product: 1 })
   assert.equal(page('').rows[0].count, 5)
   for (const row of page('1').rows) {
     assert.equal(row.count, 1)
@@ -148,7 +148,7 @@ test('Repeat filtering spans categories, counts a person once and follows the ne
     assert.equal(roster.total, 1)
     assert.equal(roster.people![0].id, data.people[0].id)
   }
-  assert.equal(page('1').rows.length, 4)
+  assert.equal(page('1').rows.length, 3)
 })
 
 test('Classifies work by what was released even when it shares a blog platform', () => {
@@ -166,10 +166,8 @@ test('Classifies work by what was released even when it shares a blog platform',
     }))
   const { query } = guestIndex(data)
   const page = query(new URLSearchParams('view=Networks&page=1')).networkPage!
-  assert.deepEqual(page.counts, { all: 3, communities: 0, research: 1, product: 1, content: 1 })
+  assert.deepEqual(page.counts, { all: 1, communities: 0, research: 1, product: 0 })
   assert.deepEqual(Object.fromEntries(page.rows.map((r) => [r.name, r.category])), {
-    'Introducing our Training API': 'product',
-    'How we built our multi-agent research system': 'content',
     'OWE-Bench': 'research',
   })
 })
@@ -194,19 +192,69 @@ test('YC is a community, with no private review or repeat work inferred from mem
   for (const person of data.people.slice(0, 2)) {
     person.ycBatches = ['S15', 'W21']
     person.ycReview = {
-      stage: 'confidential', note: 'private note', history: 'private history',
-      ended: '', acquired: '', recent: true, active: 1, date: '2026-12-24',
+      stage: 'confidential',
+      note: 'private note',
+      history: 'private history',
+      ended: '',
+      acquired: '',
+      recent: true,
+      active: 1,
+      date: '2026-12-24',
     }
   }
   const { query } = guestIndex(data)
   const search = (params: string) => query(new URLSearchParams(params))
   const group = search('view=People&group=yc')
   assert.equal(group.total, 2)
-  assert.equal(new Set(group.people?.map(p => p.id)).size, 2)
+  assert.equal(new Set(group.people?.map((p) => p.id)).size, 2)
   assert.equal(search('view=People&group=yc&repeat=1').total, 0)
   assert.equal(search('view=People&q=recent+transition').total, 0)
   const profile = search('view=Profile&id=p0').profile
   assert.deepEqual(profile?.ycBatches, ['S15', 'W21'])
   assert.doesNotMatch(JSON.stringify([group, profile]), /ycReview|private history|confidential/)
   assert.equal(search('view=Networks&type=communities&q=YC').networkPage?.rows[0]?.id, 'yc')
+})
+
+test('A launch byline stays searchable on the person and company without creating a product team', () => {
+  const d: Directory = fixture()
+  const title = 'Introducing Supabase Knowledge Base'
+  for (const p of d.people) {
+    p.role = 'Project credit'
+    p.credits = [
+      {
+        kind: 'Project',
+        role: 'Author',
+        title,
+        url: 'https://supabase.com/blog/knowledge-base',
+        org: 'Example',
+      },
+    ]
+  }
+  const { query } = guestIndex(d)
+  const get = (args: Record<string, string>) => query(new URLSearchParams(args))
+  assert.equal(get({ view: 'Networks', type: 'product' }).total, 0)
+  const team = get({ view: 'People', team: 'Example' })
+  assert.equal(team.total, d.people.length)
+  assert.equal(team.people![0].role, 'Article author')
+  assert.equal(get({ view: 'People', q: 'Knowledge Base' }).people![0].work.title, title)
+  assert.equal(get({ view: 'Profile', id: d.people[0].id }).profile!.credits[0].title, title)
+})
+test('Repository contributors share a project but keep separate author links', () => {
+  const d: Directory = fixture()
+  for (const p of d.people)
+    p.credits = [
+      {
+        kind: 'Project',
+        role: 'Contributor · 2 commits',
+        title: 'Reth',
+        org: 'Reth',
+        url: 'https://github.com/paradigmxyz/reth/commits?author=' + p.id,
+      },
+    ]
+  const { query } = guestIndex(d)
+  const page = query(new URLSearchParams('view=Networks&type=product&q=Rust')).networkPage!
+  assert.equal(page.total, 1)
+  assert.equal(page.rows[0].count, 44)
+  const members = query(new URLSearchParams({ view: 'People', group: page.rows[0].id })).people!
+  assert(members.every((p) => p.work.url.endsWith('author=' + p.id)))
 })

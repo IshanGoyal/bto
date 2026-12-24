@@ -115,7 +115,58 @@ export type Group = {
   role?: string
   ids: string[]
 }
+// Keep individual commit links on profiles, with one common key per repository.
+export function repositoryURL(url: string) {
+  return url.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?=\/commits\?author=)/i)?.[0]
+}
+export function repositoryTags(url: string) {
+  if (
+    /github\.com\/(paradigmxyz\/reth|alloy-rs\/alloy|foundry-rs\/foundry|rust-lang\/rust)/i.test(
+      url
+    )
+  )
+    return 'Rust open source'
+  if (url.includes('github.com/ithacaxyz/'))
+    return 'Ithaca open source' + (url.endsWith('/porto') ? '' : ' Rust')
+  return ''
+}
+export function creditRole(c: PublicCredit) {
+  if (c.kind === 'Paper')
+    return /^(?:first |co-|lead )?author$/i.test(c.role)
+      ? 'Research ' + c.role.toLowerCase()
+      : c.role
+  if (c.kind !== 'Project') return c.role
+  if (/^(speaker|presenter|video credit)$/i.test(c.role)) return c.role
+  if (/^(?:co-)?author$/i.test(c.role)) {
+    if (/\/(?:research|publications?)\//.test(c.url)) return 'Research ' + c.role.toLowerCase()
+    if (/\/(?:cookbook|docs|guides?|tutorials?)\//.test(c.url))
+      return 'Guide ' + c.role.toLowerCase()
+    return 'Article ' + c.role.toLowerCase()
+  }
+  return c.role
+}
+export function displayRole(p: Pick<PublicPerson, 'role' | 'org'>, work: PublicCredit) {
+  if (!work) return p.role || ''
+  if (
+    p.role &&
+    !/^(?:project credit|publication (?:credit|affiliation)|listed affiliation)$/i.test(p.role) &&
+    (!work.org || p.org === work.org)
+  )
+    return p.role
+  return creditRole(work)
+}
 export function groupKey(c: PublicCredit) {
+  // An article announcing a product does not establish who built it.
+  if (
+    c.kind === 'Project' &&
+    !communityProject(c.title) &&
+    !c.title.endsWith(' · X list') &&
+    (/^(?:presenter|speaker|video credit|filmmaker)$/i.test(c.role) ||
+      (/^(?:(?:co-|engineering )?author|writer|blog author)$/i.test(c.role) &&
+        !/\b(?:benchmarks?|bench|empirical analysis|evaluation suite)\b/.test(fold(c.title))))
+  )
+    return ''
+
   if (
     c.kind === 'Paper' ||
     c.kind === 'Project' ||
@@ -123,7 +174,7 @@ export function groupKey(c: PublicCredit) {
     c.title === 'Amazing People' ||
     c.title.endsWith(' · X list')
   ) {
-    return c.url + '|' + fold(c.title)
+    return (repositoryURL(c.url) || c.url) + '|' + fold(c.title)
   }
   return ''
 }
@@ -181,8 +232,11 @@ export function indexDirectory(data: Directory) {
         fieldCounts.set(field, (fieldCounts.get(field) || 0) + 1)
       if (p.ycBatches?.length) {
         const yc = groups.get('yc') || {
-          id: 'yc', name: 'YC · Y Combinator founders', kind: 'Directory',
-          url: 'https://www.ycombinator.com/founders', ids: [] as string[],
+          id: 'yc',
+          name: 'YC · Y Combinator founders',
+          kind: 'Directory',
+          url: 'https://www.ycombinator.com/founders',
+          ids: [] as string[],
         }
         yc.ids.push(p.id)
         groups.set(yc.id, yc)
@@ -201,7 +255,7 @@ export function indexDirectory(data: Directory) {
           id: key,
           name: c.title.replace(' · X list', ''),
           kind,
-          url: c.url,
+          url: repositoryURL(c.url) || c.url,
           role: c.role,
           ids: [] as string[],
         }
@@ -238,6 +292,7 @@ export function indexDirectory(data: Directory) {
           ...p.fields.map((id) => sectors.get(id)),
           ...p.credits.flatMap((c) => [
             c.title,
+            creditRole(c),
             c.specialty,
             c.roleProof?.title,
             ...(c.topics || []),
@@ -500,7 +555,20 @@ export function searchDirectory(
     const rows = investorRows(hits, intent, !query && !!team).filter(({ p }) => passes(p))
     return { rows, counts, total, evidenceCounts, resolved }
   }
-  const filtered = hits.filter(({ p }) => passes(p))
+  const filtered = hits
+    .filter(({ p }) => passes(p))
+    .map((row) => {
+      const work = group
+        ? row.p.credits.find((c) => groupKey(c) === group)
+        : words.length
+          ? row.p.credits.find((c) => (!team || c.org === team) && matches(fold(c.title), words))
+          : undefined
+      return work ? { ...row, work } : row
+    })
+  if (group && repositoryURL(filtered[0]?.work.url || '')) {
+    const commits = (c: PublicCredit) => Number(c.role.match(/(\d+) commits?$/)?.[1] || 0)
+    filtered.sort((a, b) => commits(b.work) - commits(a.work))
+  }
   if (!words.length && !team) return { rows: filtered, counts, total, evidenceCounts, resolved }
   const rank = (r: (typeof hits)[number]) => {
     if (!query) return r.score + Number(r.p.org === team) * 30
