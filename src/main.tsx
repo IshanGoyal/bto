@@ -666,10 +666,8 @@ function App() {
   }
   const Side = (
     <aside className={'sidebar ' + (sidebar ? 'expanded' : '')}>
-      <button className="brand" onClick={() => navTo('Brief')}>
+      <button className="brand" aria-label="p99.fyi daily brief" onClick={() => navTo('Brief')}>
         <WaveMark />
-        <span>BTO</span>
-        <span className="brand-sub">Boil the Ocean</span>
       </button>
       <div className="nav">
         {(Object.keys(nav) as Page[]).map((key) => {

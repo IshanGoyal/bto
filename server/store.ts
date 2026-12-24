@@ -1,3 +1,4 @@
+import { applyCreditBatch } from './credited-work'
 import { addRoleContributors, attachRoleSources, roleEdit } from './roles'
 import { addPractitioners } from './practitioners'
 import { profilePhoto, publicId } from './pictures'
@@ -43,7 +44,7 @@ export type Catalog = {
   sources: Stats['sources']
   updated: string
 }
-export function readCatalog(): Catalog {
+export function readCatalog(includeReviewed = false): Catalog {
   const c = JSON.parse(fs.readFileSync('data/catalog.json', 'utf8'))
   const photos = JSON.parse(fs.readFileSync('data/credits.json', 'utf8'))
   const pmid = JSON.parse(fs.readFileSync('data/pubmed.json', 'utf8'))
@@ -89,6 +90,9 @@ export function readCatalog(): Catalog {
       note: 'Luke Igel’s public recommendations.',
     }
   )
+  const batch = 'data/reviewed-work.json'
+  if (includeReviewed && fs.existsSync(batch))
+    applyCreditBatch(c.people, c.companies || [], JSON.parse(fs.readFileSync(batch, 'utf8')))
   return c
 }
 const clean = (s: any, n = 200) => (typeof s === 'string' ? s.trim().slice(0, n) : '')

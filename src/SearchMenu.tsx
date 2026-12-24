@@ -17,6 +17,7 @@ import './search-menu.css'
 
 type Destination = (params: Record<string, string>) => void
 type Props = {
+  remote?: boolean
   input: RefObject<HTMLInputElement | null>
   index?: PublicIndex
   value: string
@@ -93,6 +94,7 @@ function useChoices(
 }
 
 export function SearchMenu({
+  remote=false,
   input,
   index,
   value,
@@ -109,7 +111,22 @@ export function SearchMenu({
   const enabled = home || view === 'People'
   const id = home ? 'home-options' : 'people-options'
   const q = value.trim()
-  const { options, reveal } = useChoices(index, q, scope, searchChoices, open && enabled)
+  const local = useChoices(index, q, scope, searchChoices, open && enabled && !remote)
+  const [suggested,setSuggested]=useState<{key:string;items:Choice[]}>()
+  const key=new URLSearchParams({view:'Suggest',q,field:scope?.field||'',team:scope?.team||'',group:scope?.group||''}).toString()
+  useEffect(()=>{
+    if(!remote||!open||!enabled||!q)return
+    const controller=new AbortController()
+    const timer=setTimeout(()=>{
+      fetch('/api/v1/browse?'+key,{signal:controller.signal,credentials:'omit'})
+        .then(r=>r.ok?r.json():null)
+        .then(r=>{if(!controller.signal.aborted)setSuggested({key,items:r?.choices||[]})})
+        .catch(()=>{})
+    },180)
+    return ()=>{clearTimeout(timer);controller.abort()}
+  },[remote,open,enabled,key,q])
+  const options=remote?(suggested?.key===key?suggested.items:[]):local.options
+  const reveal=remote?()=>options:local.reveal
   const visible = open && options.length > 0
   // Default to an exact name only at Home and only for a single unambiguous profile.
   const initial = (items: Choice[]) =>
@@ -206,7 +223,7 @@ export function SearchMenu({
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || !enabled) return
             if (e.key === 'Escape') return dismiss()
-            if (!index || !q || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+            if ((!index && !remote) || !q || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
             const items = reveal()
             if (!items.length) return
             e.preventDefault()
@@ -221,22 +238,18 @@ export function SearchMenu({
             select(next)
           }}
         />
-        {!value ? (
-          <kbd>/</kbd>
-        ) : (
-          !home && (
-            <button
-              type="button"
-              className="ex-icon"
-              aria-label="Clear search"
-              onClick={() => {
-                change('')
-                input.current?.focus()
-              }}
-            >
-              <X />
-            </button>
-          )
+        {value && !home && (
+          <button
+            type="button"
+            className="ex-icon"
+            aria-label="Clear search"
+            onClick={() => {
+              change('')
+              input.current?.focus()
+            }}
+          >
+            <X />
+          </button>
         )}
         {home && (
           <button type="submit" aria-label="Search">

@@ -1,12 +1,20 @@
+import { hostedPath } from './routes'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Bell, ExternalLink, LockKeyhole, LogOut, RefreshCw } from 'lucide-react'
 import { api } from './shared'
+import { GuestExplorer } from './GuestExplorer'
 import { Explorer } from './Explorer'
 import { WaveMark } from './WaveMark'
 
 type Session = { privateDevelopment?: boolean; authenticated: boolean; cloud: boolean; google?: string; push?: string }
 export let session: Session = { authenticated: false, cloud: false }
 const cloud = !!import.meta.env.BTO_PUBLIC
+if (cloud) {
+  const path = hostedPath(new URL(location.href))
+  if (path !== location.pathname + location.search + location.hash)
+    history.replaceState(history.state, '', path)
+}
+
 function remember(value: boolean) {
   try {
     if (value) localStorage.setItem('bto.owner', '1')
@@ -15,12 +23,7 @@ function remember(value: boolean) {
 }
 function afterLogin() {
   remember(true)
-  const destination = location.hash.startsWith('#explore')
-    ? location.hash
-    : location.hash === '#brief/formation'
-      ? '#brief/formation'
-      : '#brief'
-  location.replace('/?workspace=1' + destination)
+  location.reload()
 }
 
 function GoogleDialog({ dismiss }: { dismiss: () => void }) {
@@ -97,13 +100,11 @@ function GoogleDialog({ dismiss }: { dismiss: () => void }) {
           ))}
         </svg>
         <header>
-          <button className="brand ex-brand" onClick={dismiss} aria-label="BTO home">
+          <button className="brand ex-brand" onClick={dismiss} aria-label="p99.fyi home">
             <WaveMark />
-            <strong>BTO</strong>
-            <span>Boil the Ocean</span>
           </button>
           <button className="welcome-back" aria-label="Close sign in" onClick={dismiss}>
-            <ArrowLeft /> Back to directory
+            <ArrowLeft /> Close
           </button>
         </header>
         <div className="welcome-content">
@@ -134,23 +135,9 @@ function GoogleDialog({ dismiss }: { dismiss: () => void }) {
 }
 
 export function Access({ children }: { children: ReactNode }) {
-  // Direct directory links preserve their filters after owner login. This is
-  // only a view preference. Every protected request verifies the cookie.
-  const [browse] = useState(() => cloud && location.hash.startsWith('#explore'))
+  const browse = cloud && location.pathname !== '/workspace'
   const [status, set] = useState('checking')
-  const [login, show] = useState(
-    () => location.hash === '#welcome' || location.hash === '#brief/formation'
-  )
-  function closeLogin() {
-    if (location.hash === '#welcome' || location.hash === '#brief/formation')
-      history.replaceState(null, '', location.pathname + location.search)
-    show(false)
-  }
-  useEffect(() => {
-    const sync = () => show(location.hash === '#welcome')
-    window.addEventListener('hashchange', sync)
-    return () => window.removeEventListener('hashchange', sync)
-  }, [])
+  const [login, show] = useState(true)
   useEffect(() => {
     let active = true
     const expired = () => {
@@ -178,8 +165,7 @@ export function Access({ children }: { children: ReactNode }) {
         if (active) set(cloud ? 'out' : 'offline')
       }
     }
-    if (location.search === '?workspace=1')
-      history.replaceState(null, '', location.pathname + location.hash)
+
     void load()
     window.addEventListener('bto:expired', expired)
     window.addEventListener('storage', storage)
@@ -192,19 +178,24 @@ export function Access({ children }: { children: ReactNode }) {
     }
   }, [])
   if (status === 'in' && !browse) return children
-  if (status === 'out' || status === 'in')
+  if (browse && status === 'out') return <GuestExplorer />
+  if (status === 'out')
     return (
-      <>
-        <Explorer key={status} owner={status === 'in'} signIn={() => show(true)} />
-        {login && <GoogleDialog dismiss={closeLogin} />}
-      </>
+      <section className="access">
+        <button className="outline" onClick={() => show(true)}>Sign in to p99.fyi</button>
+        {login && <GoogleDialog dismiss={() => show(false)} />}
+      </section>
+    )
+  if (status === 'in')
+    return (
+      <Explorer />
     )
   return (
     <section className="access">
       <div>
         {status === 'offline' ? (
           <>
-            <h1>Can’t reach BTO</h1>
+            <h1>Can’t reach p99.fyi</h1>
             <button className="outline" onClick={() => location.reload()}>
               <RefreshCw /> Retry
             </button>
@@ -274,7 +265,7 @@ export function Alerts() {
           {active ? 'Turn off alerts' : 'Notify me daily'}
         </button>
       ) : (
-        <small>For alerts on iPhone, add BTO to your Home Screen and open it there.</small>
+        <small>For alerts on iPhone, add p99.fyi to your Home Screen and open it there.</small>
       )}
       {note && <small role="status">{note}</small>}
     </div>
@@ -283,9 +274,9 @@ export function Alerts() {
 export function SignOut() {
   return session.cloud ? (
     <>
-      <a className="outline" href="/#explore" target="_blank" rel="noreferrer">
+      <a className="outline" href="/" target="_blank" rel="noreferrer">
         <ExternalLink />
-        Full directory
+        Founder directory
       </a>
       <button
         className="outline"

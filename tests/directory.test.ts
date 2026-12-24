@@ -247,3 +247,88 @@ test('Company and text searches include people with and without photos', () => {
   assert.deepEqual(results(''), ['Cedar Example', 'Maple Example'])
   assert.deepEqual(results('Maple'), ['Maple Example'])
 })
+
+test('Company rankings distinguish active founders, previous founders and reviewed presenters', () => {
+  const current = person('current', 'Current Example')
+  const org: Claim = {
+    ...work,
+    kind: 'Organization',
+    title: 'Example',
+    role: 'CEO',
+    evidence: 'Reviewed',
+  }
+  current.claims = [
+    { ...org, title: 'Earlier', role: 'Founder', url: 'https://example.org/earlier' },
+    org,
+  ]
+  const past = person('past', 'Past Example')
+  past.org = 'Example · past'
+  past.claims = [{ ...org, role: 'Co-founder' }]
+  const author = person('writer', 'Author Example')
+  author.claims = [{ ...work, evidence: 'Reviewed', role: 'Author' }]
+  const data = directory(
+    project([current, past, author, person('unknown', 'Unknown Example')]),
+    [],
+    {},
+    {
+      reviewed: '2026-01-01',
+      talks: [
+        {
+          company: 'Example',
+          title: 'Robotics demo',
+          video: 'abcdef12345',
+          date: '2025-12-01',
+          speakers: ['New Example', 'New Example', 'Current Example'],
+        },
+      ],
+      founders: [
+        {
+          name: current.name,
+          company: 'Example',
+          anchor: 'Example',
+          url: 'https://example.org/founding',
+          role: 'Co-founder',
+        },
+      ],
+    }
+  )
+  const index = indexDirectory(data)
+  const founder = searchDirectory(index, current.name).rows[0].p
+  assert.equal(founder.activeFounder, true)
+  assert.equal(founder.role, 'Co-founder · CEO')
+  assert.equal(founder.credits[founder.readiness!.founding!].title, 'Example')
+  assert.equal(searchDirectory(index, past.name).rows[0].p.activeFounder, undefined)
+  const speakers = searchDirectory(index, '', '', 'Example', undefined, 'talk').rows
+  assert.equal(speakers.length, 2)
+  const emerging = searchDirectory(index, '', '', 'Example', undefined, undefined, 'meet').rows
+  assert.deepEqual(emerging.map((r) => r.p.name).sort(), ['Author Example', 'New Example'])
+  const speaker = emerging.find((r) => r.p.name === 'New Example')!.p
+  assert.equal(speaker.credits.length, 1)
+  assert.equal(speaker.basis?.execution, 'talk')
+  assert.equal(speaker.basis?.sources[0].published, '2025-12-01')
+  assert.equal(speaker.basis?.repeat, undefined)
+})
+
+import { applyCreditBatch, type CreditBatch } from '../server/credited-work'
+
+test('Reviewed credits preserve roles sharing a source and reject stale batches atomically', () => {
+  const p = person('one', 'A Example')
+  p.claims = [{ ...work, kind: 'Organization', title: 'Example' }]
+  const people = [p]
+  const companies = project(people).companies!
+  const batch: CreditBatch = {
+    reviewed: '2026-12-22',
+    profiles: [{
+      id: publicId(p.id), name: p.name, company: 'Example', anchor: work.url,
+      credits: [{ title: 'Robot', role: 'Author', date: '2026-01-01', url: 'https://example.org/robot' }],
+      founder: { company: 'Other', url: work.url },
+    }],
+  }
+  const stale = { ...batch.profiles[0], id: publicId('missing') }
+  assert.throws(() => applyCreditBatch(people, companies, { ...batch, profiles: [...batch.profiles, stale] }))
+  assert.equal(p.claims.length, 1)
+  applyCreditBatch(people, companies, batch)
+  applyCreditBatch(people, companies, batch)
+  assert.equal(p.claims.length, 3)
+  assert.equal(p.claims[2].role, 'Founder')
+})

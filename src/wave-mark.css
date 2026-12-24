@@ -1,59 +1,20 @@
 .brand .wave-mark {
-  width: 29.5px;
-  height: 29.5px;
-  margin: 0.75px;
+  width: 34px;
+  height: 34px;
   flex: none;
-  overflow: hidden;
-  border-radius: 50%;
-  background: #1452ce;
 }
-.wave-mark .spray {
-  opacity: 0;
-}
-@keyframes tide {
-  to {
-    transform: translateX(40px);
-  }
-}
-@keyframes crest {
-  0% {
-    opacity: 0;
-    transform: translateY(0);
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-10px);
+@media (max-width: 720px) {
+  .brand .wave-mark {
+    width: 28px;
+    height: 28px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .wave-mark .swell {
-    animation: tide 11s linear infinite;
+  .brand:is(:hover, :focus-visible) .wave-mark {
+    animation: sail 1.8s ease-in-out infinite;
   }
-  .wave-mark .surf {
-    animation: tide 2.4s ease-in-out infinite paused;
-  }
-  .wave-mark .surf path {
-    transition: transform 650ms ease;
-  }
-  .brand:is(:hover, :focus-visible, :active) .surf {
-    animation-play-state: running;
-  }
-  .brand:is(:hover, :focus-visible, :active) .surf path {
-    transform: scaleY(1.55);
-  }
-  .brand:is(:hover, :focus-visible, :active) .spray {
-    opacity: 1;
-  }
-  .brand:is(:hover, :focus-visible, :active) .spray circle {
-    animation: crest 950ms ease-out both;
-  }
-  .brand:is(:hover, :focus-visible, :active) .spray circle:nth-child(2) {
-    animation-delay: 100ms;
-  }
-  .brand:is(:hover, :focus-visible, :active) .spray circle:nth-child(3) {
-    animation-delay: 230ms;
+  @keyframes sail {
+    30% { transform: translateY(-2px) rotate(-5deg); }
+    70% { transform: rotate(4deg); }
   }
 }

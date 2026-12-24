@@ -7,7 +7,7 @@
   "functions": {
     "api/bto.mjs": {
       "maxDuration": 300,
-      "includeFiles": "{data/*.json,.cloud/worker.mjs,.cloud/owner/**,.cloud/public-authors.json,.cloud/models/**,.cloud/vectors/**,node_modules/better-sqlite3/build/Release/*.node,node_modules/usearch/prebuilds/linux-x64/*,node_modules/onnxruntime-node/bin/napi-v3/linux/x64/*}",
+      "includeFiles": "{.cloud/owner/**,data/*.json,.cloud/worker.mjs,.cloud/public-authors.json,.cloud/models/**,.cloud/vectors/**,node_modules/better-sqlite3/build/Release/*.node,node_modules/usearch/prebuilds/linux-x64/*,node_modules/onnxruntime-node/bin/napi-v3/linux/x64/*}",
       "excludeFiles": "{.local/**,node_modules/onnxruntime-node/bin/napi-v3/{darwin,win32,linux/arm64}/**,node_modules/onnxruntime-web/dist/*.wasm,node_modules/**/*.map,node_modules/playwright*/**}"
     }
   },
@@ -16,8 +16,10 @@
     {"path":"/api/v1/cron","schedule":"17 14 * * *"}
   ],
   "rewrites":[
-    {"source":"/pfp/:file","destination":"/api/bto?route=photo&file=:file"},
-    {"source":"/api/v1/:route","destination":"/api/bto?route=:route"}
-  ],
-  "headers":[{"source":"/(.*)","headers":[{"key":"Referrer-Policy","value":"no-referrer"},{"key":"X-Frame-Options","value":"DENY"},{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Content-Security-Policy","value":"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}]}]
+    {"source":"/people","destination":"/index.html"},
+    {"source":"/companies","destination":"/index.html"},
+    {"source":"/networks","destination":"/index.html"},
+    {"source":"/workspace","destination":"/index.html"},
+    {"source":"/pfp/:file","destination":"/api/bto?route=photo&file=:file"},{"source":"/api/v1/:route","destination":"/api/bto?route=:route"}],
+  "headers":[{"source":"/(.*)","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow, noarchive"},{"key":"Referrer-Policy","value":"no-referrer"},{"key":"X-Frame-Options","value":"DENY"},{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Content-Security-Policy","value":"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}]}]
 }

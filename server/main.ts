@@ -122,7 +122,7 @@ const server = createServer(async (req, res) => {
   }
 })
 server.listen(port, process.env.BTO_CONTAINER === '1' ? '0.0.0.0' : '127.0.0.1', () => {
-  console.log('BTO · http://127.0.0.1:' + port)
+  console.log('p99.fyi · http://127.0.0.1:' + port)
   void store.warm()
   if (!fixtureMode && !isolated && !process.env.BTO_NO_REFRESH) {
     setTimeout(schedule, 10000).unref()

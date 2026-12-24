@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "BTO · Boil the Ocean",
-  "short_name": "BTO",
-  "start_url": "/#brief",
+  "name": "p99.fyi",
+  "short_name": "p99.fyi",
+  "start_url": "/",
   "display": "standalone",
   "background_color":"#ffffff",
   "theme_color":"#f8fafb",

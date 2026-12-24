@@ -10,7 +10,7 @@ export type FounderReview = {
 // Each value indexes a credit on this profile. One source can support
 // several facts, so these categories must never be summed into a score.
 export type Readiness = Partial<
-  Record<'founding' | 'lead' | 'product' | 'project' | 'research' | 'competition', number>
+  Record<'founding' | 'lead' | 'product' | 'project' | 'research' | 'talk' | 'competition', number>
 >
 export const facets = [
   'founding',
@@ -19,6 +19,7 @@ export const facets = [
   'range',
   'project',
   'research',
+  'talk',
   'unknown',
 ] as const
 export type Facet = (typeof facets)[number]
@@ -29,6 +30,7 @@ export const evidenceLabel: Record<Facet, string> = {
   range: 'Two distinct works',
   project: 'Project credit',
   research: 'Research credit',
+  talk: 'Technical talk',
   unknown: 'Other evidence',
 }
 const owners = new Set([
@@ -109,6 +111,7 @@ export function evidenceFor(profile: EvidenceProfile) {
   )
     found.push('project')
   if (readiness.research !== undefined || basis?.execution === 'research') found.push('research')
+  if (readiness.talk !== undefined || basis?.execution === 'talk') found.push('talk')
   if (!found.length) found.push('unknown')
   return found
 }

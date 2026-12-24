@@ -1,5 +1,7 @@
+import { guestSearch, guestPortrait } from './guest-search'
+import { privateCatalog, privatePhoto } from './private-catalog'
+import { ownerReviews } from './owner-reviews'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { readFile } from 'node:fs/promises'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { BlobPreconditionFailedError, get, put } from '@vercel/blob'
 import { sendNotification, type PushSubscription } from 'web-push'
@@ -84,7 +86,7 @@ async function notify(devices: PushSubscription[]) {
       .map((d) =>
         sendNotification(
           d,
-          JSON.stringify({ title: 'BTO · Daily brief', body: 'Your research update is ready.' }),
+          JSON.stringify({ title: 'p99.fyi · Daily brief', body: 'Your research update is ready.' }),
           {
             TTL: 21600,
             timeout: 8000,
@@ -243,6 +245,16 @@ export function handler(workspace = shared, feed = publicFeed) {
       if (post && (req.headers.origin !== 'https://' + host || req.headers['x-bto'] !== '1'))
         return reply(403, { error: 'Check origin' })
       if (!post && req.method !== 'GET') return reply(405, { error: 'Unsupported request' })
+      if (!post && route === 'browse') {
+        if (url.search.length > 4096) return reply(400,{error:'Search too long'})
+        return reply(200, (await guestSearch()).query(url.searchParams))
+      }
+      if (!post && route === 'portrait') {
+        const image=await guestPortrait(url.searchParams.get('file') || '')
+        if (!image) return reply(404,{error:'Photo unavailable'})
+        res.setHeader('Content-Type','image/webp')
+        return res.end(image)
+      }
       const signed = await authorized(req.headers.cookie || '', host)
       if (route === 'session' && !post)
         return reply(200, {
@@ -255,23 +267,28 @@ export function handler(workspace = shared, feed = publicFeed) {
         res.setHeader('Set-Cookie', sessionCookie())
         return reply(200, {})
       }
-      if (!signed && !(route === 'login' && post)) return reply(401, { error: 'Sign in to BTO' })
-      // Enforce the owner session even on a direct /api/bto?route=... request.
-      // The login exception above must never authorize any other route.
-      if (route === 'directory' || route === 'public-work' || route === 'photo') {
+      if (!signed && !(route === 'login' && post)) return reply(401, { error: 'Sign in to p99.fyi' })
+      if (route === 'public-work' && !post) return reply(200, await feed.load())
+      if (route === 'directory' || route === 'photo') {
         if (post) return reply(405, { error: 'Use GET' })
-        if (route === 'public-work') return reply(200, await feed.load())
         if (route === 'directory') {
-          const body = await readFile('.cloud/owner/directory.json.gz')
+          const { body, version } = await privateCatalog()
+          res.setHeader('X-Catalog-Version', version)
           res.setHeader('Content-Encoding', 'gzip')
           return res.end(body)
         }
         const file = url.searchParams.get('file') || ''
         if (!/^[a-f0-9]{16}\.webp$/.test(file)) return reply(404, { error: 'Unknown photo' })
-        const photo = await readFile('.cloud/owner/pfp/' + file).catch(() => undefined)
+        const photo = await privatePhoto(file)
         if (!photo) return reply(404, { error: 'Unknown photo' })
         res.setHeader('Content-Type', 'image/webp')
         return res.end(photo)
+      }
+      if (route === 'owner-reviews') {
+        if (post) return reply(405, { error: 'Use GET' })
+        const body = await ownerReviews()
+        res.setHeader('Content-Encoding', 'gzip')
+        return res.end(body)
       }
       let raw = Buffer.alloc(0) as Buffer,
         input: any = {}
@@ -323,7 +340,7 @@ export function handler(workspace = shared, feed = publicFeed) {
       const conflict =
         e instanceof BlobPreconditionFailedError ||
         (e instanceof Error && /Precondition|AlreadyExists/.test(e.name))
-      console.error('BTO request', route.slice(0, 24), e instanceof Error ? e.name : 'Error')
+      console.error('p99.fyi request', route.slice(0, 24), e instanceof Error ? e.name : 'Error')
       return reply(conflict ? 409 : 500, {
         error: conflict
           ? 'Workspace changed. Reload and retry.'

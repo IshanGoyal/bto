@@ -26,3 +26,8 @@ test-results/
 /public/portraits/
 /research/
 .github/
+
+# Local release requests can contain profile data
+**/request.json
+**/private-code.json
+**/guest-supplement.*.gz

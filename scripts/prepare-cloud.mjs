@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 const root = '.cloud'
 fs.mkdirSync(root, { recursive: true })
-// Rebuild the public allowlist separately from the owner-only function assets.
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/directory.ts'], { stdio: 'inherit' })
 if (fs.existsSync('.local/models'))
   fs.cpSync('.local/models', root + '/models', { recursive: true })

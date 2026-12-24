@@ -293,7 +293,7 @@ export function FounderSignals({
   return (
     <section className="founder-signals" aria-label="Founder signals">
       <p>
-        Last 90 days · People you watch come first, followed by BTO profiles with news in the last
+        Last 90 days · People you watch come first, followed by p99.fyi profiles with news in the last
         seven days.
       </p>
       <Checks sources={formation.coverage} day={day} manual={items.filter((i) => i.reviewed)} />
@@ -328,7 +328,7 @@ export function FounderSignals({
               </option>
               {(items.some(linked) || kind === 'profiles') && (
                 <option value="profiles">
-                  With BTO profiles · {available.filter(linked).length}
+                  With p99.fyi profiles · {available.filter(linked).length}
                 </option>
               )}
               {(watched > 0 || kind === 'watched') && (

@@ -12,7 +12,7 @@ export type FounderBasis = {
   emerging: boolean
   identity?: string
   alumni?: { text: string; url: string; year: string; field?: string }
-  execution: 'release' | 'project' | 'research' | 'writing'
+  execution: 'release' | 'project' | 'research' | 'writing' | 'talk'
   role?: string
   prior?: boolean
   foundingSource?: string

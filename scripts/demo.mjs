@@ -18,6 +18,7 @@ const people = sample.map((n, i) => {
     title: project,
     role,
     source: 'Example',
+    ...(i < 6 && { evidence: 'Reviewed', date: '2025-12-10' }),
     detail: 'Synthetic profile for testing project search and navigation.',
     skills: ['TypeScript'],
     url,
@@ -31,10 +32,16 @@ const people = sample.map((n, i) => {
     role,
     sectors: ['ai'],
     kind: 'Contributor',
-    shaper: ['ai'],
+    shaper: [],
     claims: [
       work,
-      { ...work, kind: 'Organization', title: org, url: 'https://example.invalid/team/' + (i % 2) },
+      {
+        ...work,
+        kind: 'Organization',
+        title: org,
+        role: i === 0 ? 'Co-founder' : role,
+        url: 'https://example.invalid/team/' + (i % 2),
+      },
     ],
     meetings: {
       [org]: {

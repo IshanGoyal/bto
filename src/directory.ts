@@ -21,6 +21,7 @@ export type PublicCredit = {
   family?: string
 }
 export type PublicPerson = {
+  activeFounder?: boolean
   leadership?: boolean
   socialChecks?: import('./social').SocialCheck[]
   socialLinks?: import('./types').SocialLinks

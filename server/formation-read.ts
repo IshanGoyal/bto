@@ -21,7 +21,7 @@ export function formationRequest(deadline: AbortSignal) {
     if (target.protocol !== 'https:' || target.port || target.username || target.password)
       throw Error('Invalid public source')
     const response = await fetch(target, {
-      headers: { 'User-Agent': 'BTO/1.0 (public project and company research)' },
+      headers: { 'User-Agent': 'p99.fyi/1.0 (public project and company research)' },
       signal: AbortSignal.any([budget, AbortSignal.timeout(8500)]),
       redirect: 'manual',
     })

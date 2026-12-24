@@ -13,6 +13,7 @@ import { when } from './shared'
 import './founders.css'
 
 type Props = {
+  activeFounder?: boolean
   credits: {
     url: string
     title: string
@@ -26,6 +27,7 @@ type Props = {
 }
 
 export function FounderEvidence({
+  activeFounder,
   review,
   readiness,
   credits,
@@ -38,7 +40,8 @@ export function FounderEvidence({
   )
   const founderSource =
     score === 'N/A' &&
-    (prior ||
+    ((activeFounder && readiness?.founding !== undefined && credits[readiness.founding]?.url) ||
+      prior ||
       basis?.foundingSource ||
       credits.find((c) => c.roleProof && isFoundingTitle(c.roleProof.title))?.roleProof?.url ||
       (readiness?.founding !== undefined && credits[readiness.founding]?.url))
@@ -65,7 +68,15 @@ export function FounderEvidence({
     <section className="fp-evidence" aria-label="Related work">
       <div className="fp-title">
         Founder readiness
-        <span>{typeof score === 'string' ? score : scoreLabel(score)}</span>
+        <span>
+          {score === 'N/A'
+            ? activeFounder
+              ? 'Active founder'
+              : 'Founder'
+            : typeof score === 'string'
+              ? score
+              : scoreLabel(score) + ' / 4'}
+        </span>
       </div>
       {score === 'N/A' && (
         <p>
@@ -75,6 +86,19 @@ export function FounderEvidence({
             </a>
           ) : (
             'Founding role verified.'
+          )}
+        </p>
+      )}
+      {typeof score === 'object' && (
+        <p>
+          Execution {score.criteria.execution} · Ownership {score.criteria.ownership ?? 'unknown'} ·
+          Repeat work {score.criteria.repeat ?? 'unknown'} · Recency{' '}
+          {score.criteria.recency ?? 'unknown'}
+          {score.unknown > 0 && (
+            <>
+              <br />
+              Each unknown can add up to one point. Rankings use the lower end.
+            </>
           )}
         </p>
       )}

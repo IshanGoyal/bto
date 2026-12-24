@@ -17,7 +17,7 @@ class SourceError extends Error {
 }
 export async function request(url: string, deadline?: AbortSignal) {
   const r = await fetch(url, {
-    headers: { 'User-Agent': 'BTO/0.1 (local research index)' },
+    headers: { 'User-Agent': 'p99.fyi/0.1 (local research index)' },
     signal: deadline
       ? AbortSignal.any([deadline, AbortSignal.timeout(15000)])
       : AbortSignal.timeout(15000),

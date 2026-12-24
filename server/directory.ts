@@ -1,3 +1,4 @@
+import { addReviews, type ReviewFile } from './presenters'
 import { attachRoleSources } from './roles'
 import { reviewedSpecialty } from './practitioners'
 import { shouldList } from './curation'
@@ -98,6 +99,8 @@ function readinessFor(visible: { claim: Claim; index: number }[]) {
     if (c.kind !== 'Project' || c.evidence !== 'Reviewed') continue
     if (['Research lead', 'Co-lead', 'Maintainer', 'Systems lead'].includes(c.role))
       result.lead ??= index
+    if (c.role === 'Presenter' && /^https:\/\/youtu\.be\/[\w-]{11}$/.test(c.url))
+      result.talk ??= index
     if (releasedProduct(c)) result.product ??= index
     if (
       [
@@ -170,7 +173,8 @@ const careerFields: Record<string, string> = {
 export function directory(
   catalog: Catalog,
   discoveries: Person[] = [],
-  sites: Record<string, string> = {}
+  sites: Record<string, string> = {},
+  reviews?: ReviewFile
 ): Directory {
   const byId = new Map<string, Person>()
   const add = (p: Person) => {
@@ -195,6 +199,7 @@ export function directory(
     aliases,
     focus,
   }))
+  if (reviews) addReviews(byId, companies, reviews)
   const orgs = new Map<string, string>()
   for (const c of companies) for (const a of [c.name, ...c.aliases]) orgs.set(norm(a), c.name)
   // Only explicitly listed homepages can be company destinations. Never infer one
@@ -258,6 +263,19 @@ export function directory(
     const primary = links.find((c) => c.kind === 'Organization' && norm(c.title) === norm(label))
     const source = primary || links.find((c) => c.org && norm(c.org) === norm(label))
     const org = source ? primary?.title || source.org : undefined
+    // A historical founding credit alone does not establish an active role.
+    const active =
+      !qualifier &&
+      org &&
+      indexed.find(
+        ({ claim: c }) =>
+          c.kind === 'Organization' &&
+          norm(c.title) === norm(org) &&
+          isFoundingTitle(c.role) &&
+          !/^former /i.test(c.role) &&
+          ['Reviewed', 'Biography', 'Directory'].includes(c.evidence || '')
+      )
+    if (active) readiness.founding = active.index
     const documented =
       org &&
       links.find((c) => c.roleProof && (c.kind === 'Organization' ? c.title : c.org) === org)
@@ -308,8 +326,12 @@ export function directory(
       socialLinks,
       socialChecks: checkedAccounts(id, socialLinks),
       org,
-      role:
-        documented && qualifier !== 'past' && !founder
+      ...(active && { activeFounder: true }),
+      role: active
+        ? [active.claim.role, role && !isFoundingTitle(role) && role !== 'Project credit' && role]
+            .filter(Boolean)
+            .join(' · ')
+        : documented && qualifier !== 'past' && !founder
           ? documented.title +
             ' · ' +
             (documented.year ? 'source ' + documented.year : 'undated source')

@@ -1,5 +1,5 @@
 {
-  "name": "bto",
+  "name": "p99.fyi",
   "private": true,
   "type": "module",
   "version": "0.1.0",
@@ -15,7 +15,7 @@
     "data:share": "TSX_DISABLE_CACHE=1 node --import tsx scripts/private-data/cli.mjs share",
     "data:pull": "TSX_DISABLE_CACHE=1 node --import tsx scripts/private-data/cli.mjs pull",
     "data:dev": "TSX_DISABLE_CACHE=1 node --import tsx scripts/private-data/cli.mjs dev",
-    "build:cloud": "node scripts/prepare-cloud.mjs && BTO_CLOUD=1 vite build",
+    "build:cloud": "node scripts/prepare-cloud.mjs && BTO_CLOUD=1 vite build && node --import tsx scripts/security-check.mjs",
     "build": "tsc --noEmit && vite build",
     "test": "node --import tsx --test tests/*.test.ts",
     "models": "node scripts/models.mjs",
@@ -25,7 +25,8 @@
     "predev": "node scripts/demo.mjs",
     "prebuild:cloud": "node scripts/demo.mjs",
     "start": "BTO_NO_REFRESH=1 node --import tsx server/main.ts",
-    "dev": "BTO_NO_REFRESH=1 node --import tsx server/main.ts --dev"
+    "dev": "BTO_NO_REFRESH=1 node --import tsx server/main.ts --dev",
+    "check:live": "node scripts/check-routes.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

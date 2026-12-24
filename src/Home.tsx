@@ -6,6 +6,7 @@ import { SearchMenu } from './SearchMenu'
 import './home.css'
 
 type SearchProps = {
+  remote?: boolean
   index?: PublicIndex
   input: RefObject<HTMLInputElement | null>
   go: (params: Record<string, string>) => void
@@ -37,50 +38,35 @@ function ExploreFields({ index, go }: Required<Pick<SearchProps, 'index' | 'go'>
 }
 
 export function Home({
-  preview,
+  remote,
   index,
   go,
   input,
   status,
   children,
-}: SearchProps & { preview?: boolean; status: ReactNode; children?: ReactNode }) {
+}: SearchProps & { status: ReactNode; children?: ReactNode }) {
   const [query, change] = useState('')
   return (
     <main className="ex-home">
       <section className="home-hero">
         <div className="ex-width">
           <h1>
-            Boil the <em>Ocean</em>
+            The next <em>wave</em>
           </h1>
           <p>
-            {preview
-              ? 'Explore a public sample of people and their work. Sign in for the full directory.'
-              : 'Discover the people behind the companies, research, and projects shaping technology.'}
+            Search across the frontier for future founders.
           </p>
-          <SearchMenu input={input} go={go} index={index} value={query} change={change} />
+          <SearchMenu remote={remote} input={input} go={go} index={index} value={query} change={change} />
           <div className="home-try">
             Try
-            {preview ? (
-              <>
-                <button onClick={() => go({ q: 'AlexNet' })}>AlexNet</button>
-                <button onClick={() => go({ q: 'AlphaFold' })}>AlphaFold</button>
-                <button onClick={() => go({ team: 'SpaceX' })}>SpaceX</button>
-              </>
-            ) : (
-              <>
-                <button onClick={() => go({ team: 'Cursor' })}>Cursor</button>
-                <button
-                  className="ex-role-example"
-                  onClick={() => go({ q: 'Anthropic engineers' })}
-                >
-                  Anthropic engineers
-                </button>
-                <button onClick={() => go({ q: 'AI coding agents' })}>AI coding agents</button>
-                <button onClick={() => go({ q: 'Olympiad' })}>
-                  Olympiad<span> medalists</span>
-                </button>
-              </>
-            )}
+            <button onClick={() => go({ team: 'Cursor' })}>Cursor</button>
+            <button className="ex-role-example" onClick={() => go({ q: 'Anthropic engineers' })}>
+              Anthropic engineers
+            </button>
+            <button onClick={() => go({ q: 'AI coding agents' })}>AI coding agents</button>
+            <button onClick={() => go({ q: 'Olympiad' })}>
+              Olympiad<span> medalists</span>
+            </button>
           </div>
         </div>
       </section>

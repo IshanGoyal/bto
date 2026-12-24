@@ -437,7 +437,11 @@ test('Isolated WAL export, authenticated import, edits and rollback', async (t) 
   // a new checkout so this test cannot replace an existing dist or directory.
   runDemo('node_modules/vite/bin/vite.js', 'build')
   const output = runDemo('--import', 'tsx', 'scripts/directory.ts')
-  assert.match(output, /Public preview 8 people. Owner directory 8 people./)
+  assert.match(output, /Private directory 8 people 2 companies/)
+  const directory = JSON.parse(gunzipSync(fs.readFileSync(path.join(demo, '.cloud/owner/directory.json.gz'))))
+  assert.equal(directory.people.length, 8)
+  for (const asset of ['showcase.json', 'directory.json', 'directory.json.gz', 'pfp', 'guest-supplement.gz'])
+    assert.equal(fs.existsSync(path.join(demo, '.cloud/public', asset)), false)
   await app(demo, cloud, one, async (request, api) => {
     assert.ok(Buffer.from(await (await request(imagePath)).arrayBuffer()).equals(image))
     const html = await request('/')

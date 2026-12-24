@@ -102,6 +102,13 @@ function reviewedBasis(
       : claims
           .filter((c) => {
             if (c.kind !== 'Paper' || c.evidence !== 'Reviewed') return false
+            if (
+              c.connection === 'Credit' &&
+              c.role === 'Co-author' &&
+              ((c.source === 'www.amazon.science' && c.url.startsWith('https://www.amazon.science/publications/')) ||
+                (c.source === 'openai.com' && c.url.startsWith('https://openai.com/index/') && published(c)))
+            )
+              return true
             // Hand-checked canonical credits are distinct from bulk imports.
             const arxiv = /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{4,5}$/.test(c.url)
             if (!c.byline)
@@ -187,7 +194,38 @@ function reviewedBasis(
   if (!review && !released && !founder && !extraPaper && !otherArticle) {
     const alumni = alumniBasis(p, claims)
     if (alumni && foundingSource) return { ...alumni, foundingSource, emerging: false }
-    return alumni
+    if (alumni || record || foundingSource) return alumni
+    // One named credit supports a range, never ownership or repeat work by inference.
+    const talks = projects
+      .filter(
+        (c) =>
+          c.role === 'Presenter' && published(c) && /^https:\/\/youtu\.be\/[\w-]{11}$/.test(c.url)
+      )
+      .sort(newest)
+    const talk = talks[0]
+    const single = project || paper || talk
+    if (!single) return
+    const other = [
+      ...projects.filter((c) => technical.has(c.role)),
+      ...talks,
+      ...(paper ? [paper] : []),
+    ]
+      .filter((c) => distinct(single, c))
+      .sort(newest)[0]
+    return {
+      emerging: emerging(),
+      execution: project
+        ? technical.has(project.role)
+          ? 'writing'
+          : 'project'
+        : paper
+          ? 'research'
+          : 'talk',
+      role: single.role,
+      summary: cite(single).text,
+      ...(other && { repeat: 'supporting' }),
+      sources: other ? [cite(single), cite(other)] : [cite(single)],
+    }
   }
   const sources = new Map<string, Citation>()
   function add(c?: Citation) {
@@ -226,7 +264,7 @@ function reviewedBasis(
   const projectSummary = entry?.credits.every((url) => projects.some((c) => c.url === url))
     ? entry.summary
     : undefined
-  let summary =
+  const summary =
     (review?.summary &&
       (priorRole ? 'Founder of ' + priorRole.title + '. ' : '') + review.summary) ||
     projectSummary ||
@@ -237,22 +275,6 @@ function reviewedBasis(
     ]
       .filter(Boolean)
       .join(' · ')
-  // Keep project-specific attribution clear when several projects qualify.
-  if (
-    p.id === 'team-3-ashvin-nair' &&
-    role === 'Core contributor' &&
-    sources.has('https://openai.com/openai-o1-contributions/') &&
-    sources.has('https://cursor.com/blog/composer-2')
-  )
-    summary = 'Core contributor to OpenAI’s o1 and a contributor to Cursor’s Composer 2.'
-  if (
-    p.id === 'team-3-oleg-rybkin' &&
-    p.aliases.includes('Oleh Rybkin') &&
-    sources.has('https://arxiv.org/abs/2006.13202') &&
-    sources.has('https://cursor.com/blog/composer-2')
-  )
-    summary =
-      'Contributed to Composer 2 and published as Oleh Rybkin on training VAEs with calibrated decoders.'
   const writing =
     !!otherArticle &&
     !released &&
