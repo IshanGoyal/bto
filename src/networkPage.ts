@@ -2,7 +2,7 @@ import {
   repositoryTags,
   communityProject,
   fold,
-  matches,
+  matches, networkSearchName,
   terms,
   type Group,
   type PublicIndex,
@@ -53,7 +53,7 @@ export function networkPage(
     const category = categoryFor(g)
     if (
       !matches(
-        fold([g.name, g.kind, networkTypes[category], repositoryTags(g.url)].join(' ')),
+        fold([networkSearchName(g), g.kind, networkTypes[category], repositoryTags(g.url)].join(' ')),
         words,
         true
       )

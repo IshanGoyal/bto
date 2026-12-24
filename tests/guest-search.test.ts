@@ -213,6 +213,12 @@ test('YC is a community, with no private review or repeat work inferred from mem
   assert.deepEqual(profile?.ycBatches, ['S15', 'W21'])
   assert.doesNotMatch(JSON.stringify([group, profile]), /ycReview|private history|confidential/)
   assert.equal(search('view=Networks&type=communities&q=YC').networkPage?.rows[0]?.id, 'yc')
+  const name = 'Y Combinator founders'
+  assert.equal(group.group, name)
+  assert.equal(search('view=Networks&q=YC').networks?.[0]?.name, name)
+  assert.equal(search('view=Networks&page=1&q=Y+Combinator').networkPage?.rows[0]?.name, name)
+  assert.equal(search('view=People&q=YC').total, 2)
+  assert.equal(search('view=People&q=Y+Combinator').total, 2)
 })
 
 test('A launch byline stays searchable on the person and company without creating a product team', () => {
@@ -257,4 +263,30 @@ test('Repository contributors share a project but keep separate author links', (
   assert.equal(page.rows[0].count, 44)
   const members = query(new URLSearchParams({ view: 'People', group: page.rows[0].id })).people!
   assert(members.every((p) => p.work.url.endsWith('author=' + p.id)))
+})
+
+test('YC browsing applies editorial order before paging without exposing owner research', () => {
+  const data: Directory = fixture()
+  data.ycOrder = ['p41', 'p0']
+  for (const p of data.people) p.ycBatches = ['S24']
+  data.people[0].ycReview = {
+    stage: 'owner stage', note: '', history: '', ended: '', acquired: '',
+    recent: true, active: 0, date: '2026-12-24',
+    research: {
+      position: 1, status: 'private status', evidence: 'owner observation',
+      next: 'owner action', links: ['https://example.org/owner-only']
+    }
+  }
+  const { query } = guestIndex(data)
+  const find = (s: string) => query(new URLSearchParams(s))
+  for (const s of ['group=yc', 'q=YC', 'q=Y+Combinator']) {
+    const first = find('view=People&' + s)
+    const next = find('view=People&offset=35&' + s)
+    assert.deepEqual(first.people?.slice(0, 2).map(p => p.id), data.ycOrder)
+    assert.equal(new Set([...first.people!, ...next.people!].map(p => p.id)).size, 44)
+    assert.doesNotMatch(JSON.stringify(first), /ycOrder|ycReview|owner observation|private status/)
+  }
+  assert.equal(find('view=People&group=yc&q=Guest+0').people?.[0]?.id, 'p0')
+  assert.equal(find('view=People&group=yc&q=recent+transition').total, 0)
+  assert.doesNotMatch(JSON.stringify(find('view=Profile&id=p0')), /ycOrder|ycReview|owner-only/)
 })

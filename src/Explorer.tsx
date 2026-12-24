@@ -380,14 +380,41 @@ export function PublicProfile({
         ) : null}
         {!guest && p.ycReview && (
           <section className="yc-private" aria-label="Private YC research">
-            <strong>Private · {p.ycReview.stage}</strong>
-            <p>{p.ycReview.history}</p>
-            <p>{p.ycReview.note}</p>
-            {p.ycReview.acquired && <small>Companies acquired · {p.ycReview.acquired}</small>}
-            {p.ycReview.ended && <small>Last recorded role end · {p.ycReview.ended}</small>}
-            <small>
-              {p.ycReview.active} active YC founder roles recorded · {p.ycReview.date}
-            </small>
+            {p.ycReview.research ? (
+              <>
+                <strong>Private · #{p.ycReview.research.position} · {p.ycReview.research.status}</strong>
+                <p>{p.ycReview.research.evidence}</p>
+                <p>{p.ycReview.research.next}</p>
+                <small>
+                  {p.ycReview.date}
+                  {p.ycReview.research.links.map((url, i) => (
+                    <a key={url} href={url} target="_blank" rel="noreferrer"> · Source {i + 1}</a>
+                  ))}
+                </small>
+                <details>
+                  <summary>Earlier research</summary>
+                  <strong>Private · {p.ycReview.stage}</strong>
+                  <p>{p.ycReview.history}</p>
+                  <p>{p.ycReview.note}</p>
+                  {p.ycReview.acquired && <small>Companies acquired · {p.ycReview.acquired}</small>}
+                  {p.ycReview.ended && <small>Last recorded role end · {p.ycReview.ended}</small>}
+                  <small>
+                    {p.ycReview.active} active YC founder roles recorded · {p.ycReview.date}
+                  </small>
+                </details>
+              </>
+            ) : (
+              <>
+                <strong>Private · {p.ycReview.stage}</strong>
+                <p>{p.ycReview.history}</p>
+                <p>{p.ycReview.note}</p>
+                {p.ycReview.acquired && <small>Companies acquired · {p.ycReview.acquired}</small>}
+                {p.ycReview.ended && <small>Last recorded role end · {p.ycReview.ended}</small>}
+                <small>
+                  {p.ycReview.active} active YC founder roles recorded · {p.ycReview.date}
+                </small>
+              </>
+            )}
           </section>
         )}
         <div className="ex-tags">
@@ -764,30 +791,6 @@ export function Explorer() {
       : view === 'Companies'
         ? ['Anthropic', 'Cursor', 'SpaceX', 'Figure']
         : ['Jmail', 'Macrogrants', 'Paradigm', 'Composer']
-  const subtitle =
-    group?.id === 'yc'
-      ? 'YC founders across batches. Private research is visible only to you.'
-      : team
-        ? order === 'meet'
-          ? 'Emerging builders ranked by documented work. Known founders are excluded.'
-          : team.name === 'Ithaca'
-            ? 'Project contributors and public affiliations. Contributions alone do not establish employment.'
-            : 'Explore the team, past members, and their work.'
-        : group
-          ? group.kind === 'X list'
-            ? 'Public X list · Participation unconfirmed'
-            : group.kind === 'Directory'
-              ? 'Directory members'
-              : 'Contributors'
-          : view === 'People'
-            ? order === 'meet'
-              ? 'Emerging builders and their recent work.'
-              : order
-                ? 'Explore people whose work we’ve reviewed and follow the links to the original sources.'
-                : 'Search for future founders by name, role, company, or what they’ve built.'
-            : view === 'Companies'
-              ? 'Explore the teams and alumni behind each company.'
-              : 'Explore communities, research teams and the people building products together.'
   const status = (
     <div role="status" className="ex-empty">
       {failure ? (
@@ -823,36 +826,35 @@ export function Explorer() {
         <div className="ex-intro">
           {!group && !team && <Tide />}
           {(team || group) && (
-            <button
-              className="ex-back"
-              onClick={() =>
-                go(
-                  team
-                    ? { view: 'Companies' }
-                    : {
-                        view: 'Networks',
-                        type: params.get('type') || '',
-                        repeat: repeat ? '1' : '',
-                        page: params.get('fromPage') || '',
-                        q: params.get('fromQuery') || '',
-                      }
-                )
-              }
-            >
-              <ArrowLeft /> All {team ? 'companies' : 'networks'}
-            </button>
+            <div className="ex-crumbs">
+              <button
+                className="ex-back"
+                onClick={() =>
+                  go(
+                    team
+                      ? { view: 'Companies' }
+                      : {
+                          view: 'Networks',
+                          type: params.get('type') || '',
+                          repeat: repeat ? '1' : '',
+                          page: params.get('fromPage') || '',
+                          q: params.get('fromQuery') || '',
+                        }
+                  )
+                }
+              >
+                <ArrowLeft /> All {team ? 'companies' : 'networks'}
+              </button>
+              {group && (
+                <a href={group.url} target="_blank" rel="noreferrer">
+                  {group.kind === 'X list' ? 'X list · Participation unconfirmed' : 'Source'}
+                  <ArrowUpRight />
+                </a>
+              )}
+            </div>
           )}
           <h1>{title}</h1>
           {group && <RustLinks name={group.name} go={go} repeat={repeat} />}
-          <p>
-            {subtitle}
-            {group && ' · '}
-            {group && (
-              <a href={group.url} target="_blank" rel="noreferrer">
-                Source <ArrowUpRight />
-              </a>
-            )}
-          </p>
         </div>
         {canRank && (
           <div className="ex-order">
@@ -920,7 +922,6 @@ export function Explorer() {
               active={repeat}
               toggle={() => navigate({ repeat: repeat ? '' : '1' }, 'filter')}
             />
-            <span className="network-hint">2+ distinct works across the directory</span>
           </div>
         )}
         {view === 'Networks' ? (
@@ -1026,6 +1027,7 @@ export function Explorer() {
             ) : (
               <>
                 <div className={'ex-section' + (showScore ? ' ex-evidence-grid' : '')}>
+                {team?.name === 'Ithaca' && <small>Contributions alone do not establish employment.</small>}
                   <h2 aria-live="polite">
                     {count(size)}{' '}
                     {size === 1

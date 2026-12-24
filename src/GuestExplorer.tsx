@@ -245,21 +245,6 @@ export function GuestExplorer() {
             )}
             <h1>{team || data?.group || view}</h1>
             {data?.group && <RustLinks name={data.group} go={go} repeat={!!repeat} />}
-            <p>
-              {team === 'Ithaca'
-                ? 'Project contributors and public affiliations. Contributions alone do not establish employment.'
-                : group === 'yc'
-                  ? 'Explore founders across Y Combinator batches.'
-                  : group
-                    ? 'People credited on this work or listed in this community.'
-                    : team
-                      ? 'Current and past roles, collaborators and work credits.'
-                      : view === 'People'
-                        ? 'Search for future founders by name, role, company, or what they’ve built.'
-                        : view === 'Companies'
-                          ? 'Explore the teams and alumni behind each company.'
-                          : 'Explore communities, research teams and the people building products together.'}
-            </p>
           </div>
           <SearchMenu
             remote
@@ -295,7 +280,6 @@ export function GuestExplorer() {
                 active={!!repeat}
                 toggle={() => filter({ repeat: repeat ? '' : '1' })}
               />
-              <span className="network-hint">2+ distinct works across the directory</span>
             </div>
           )}
           {view === 'Networks' ? (
@@ -314,6 +298,7 @@ export function GuestExplorer() {
               </div>
               {data && (
                 <div className="ex-section">
+                {team === 'Ithaca' && <small>Contributions alone do not establish employment.</small>}
                   <h2 aria-live="polite">
                     {count(total)}{' '}
                     {total === 1

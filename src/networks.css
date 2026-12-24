@@ -33,15 +33,10 @@
   margin: 11px 0 5px;
   line-height: 1;
 }
-.net-title p,
 .rail-intro,
 .person-copy > p {
   color: #57677b;
   line-height: 1.6;
-}
-.net-title p {
-  max-width: 660px;
-  font-size: 13.5px;
 }
 .net-swell {
   position: absolute;
@@ -504,9 +499,6 @@
   .net-swell {
     width: 23%;
   }
-  .net-title p {
-    max-width: 75%;
-  }
   .net-wrap {
     padding-top: 24px;
   }
@@ -514,9 +506,6 @@
 @media (max-width: 700px) {
   .net-swell {
     display: none;
-  }
-  .net-title p {
-    max-width: none;
   }
   .net-title h1 {
     font-size: 35px;
@@ -579,9 +568,6 @@
   }
   .net-detail {
     padding-left: 10px;
-  }
-  .net-title p {
-    font-size: 12.5px;
   }
 }
 .step-tools {

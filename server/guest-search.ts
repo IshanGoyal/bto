@@ -6,6 +6,7 @@ import {
   fold,
   displayRole,
   indexDirectory,
+  networkSearchName,
   matches,
   searchDirectory,
   terms,
@@ -63,7 +64,7 @@ export function guestIndex(data: Directory) {
   const sectors = data.sectors.map(({ id, name }) => ({ id, name }))
   const people = data.people.map(displayPerson).filter((p) => p.credits.length)
   const photos = new Set(people.map((p) => p.photo?.path).filter(Boolean))
-  const ix = indexDirectory({ people, companies, sectors, sources: [] })
+  const ix = indexDirectory({ people, companies, sectors, sources: [], ycOrder: data.ycOrder })
   function query(input: URLSearchParams): GuestResults {
     const q = (input.get('q') || '').trim().slice(0, 140)
     const field = input.get('field') || ''
@@ -108,7 +109,7 @@ export function guestIndex(data: Directory) {
       return { total: result.total, networkPage: result }
     }
     if (view === 'Networks') {
-      const items = ix.networks.filter((g) => matches(fold(g.name + ' ' + g.kind), words, true))
+      const items = ix.networks.filter((g) => matches(fold(networkSearchName(g) + ' ' + g.kind), words, true))
       return {
         ...summary,
         total: items.length,
@@ -178,8 +179,9 @@ async function loadGuestIndex() {
   base.companies.push(...extra.companies)
   const yc = await checked(
     '.cloud/owner/guest-yc.gz',
-    '807dcaecb7099a86ad014a1e610e84ae5feb2d47a83bb430c091a7f036b50922'
+    '52ef9c8c5d8e91b5e99d497ab4646df8838ec34a28c1abee41df03fa08e8a421'
   )
+  base.ycOrder = yc.ycOrder
   const profiles = new Map(base.people.map((p) => [p.id, p]))
   for (const row of yc.people) {
     const prior = profiles.get(row.id)

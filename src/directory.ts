@@ -23,6 +23,13 @@ export type PublicCredit = {
 export type PublicPerson = {
   ycBatches?: string[]
   ycReview?: {
+    research?: {
+      position: number
+      status: string
+      evidence: string
+      next: string
+      links: string[]
+    }
     stage: string
     note: string
     history: string
@@ -51,6 +58,7 @@ export type PublicPerson = {
   credits: PublicCredit[]
 }
 export type Directory = {
+  ycOrder?: string[]
   sectors: { id: string; name: string }[]
   companies: { name: string; sector: string; focus: string; aliases: string[] }[]
   people: PublicPerson[]
@@ -155,6 +163,10 @@ export function displayRole(p: Pick<PublicPerson, 'role' | 'org'>, work: PublicC
     return p.role
   return creditRole(work)
 }
+export function networkSearchName({ id, name }: Pick<Group, 'id' | 'name'>) {
+  return id === 'yc' ? 'YC ' + name : name
+}
+
 export function groupKey(c: PublicCredit) {
   // An article announcing a product does not establish who built it.
   if (
@@ -233,7 +245,7 @@ export function indexDirectory(data: Directory) {
       if (p.ycBatches?.length) {
         const yc = groups.get('yc') || {
           id: 'yc',
-          name: 'YC · Y Combinator founders',
+          name: 'Y Combinator founders',
           kind: 'Directory',
           url: 'https://www.ycombinator.com/founders',
           ids: [] as string[],
@@ -283,6 +295,7 @@ export function indexDirectory(data: Directory) {
           ...(p.ycBatches && p.ycBatches.length > 1 ? ['repeat founder'] : []),
           p.ycReview?.history,
           p.ycReview?.stage,
+          p.ycReview?.research?.status,
           p.ycReview?.recent ? 'recent transition' : undefined,
           p.basis?.summary,
           p.basis?.contribution?.text,
@@ -355,6 +368,7 @@ export function indexDirectory(data: Directory) {
     }
   }
   return {
+    ycOrder: new Map((data.ycOrder || []).map((id, i) => [id, i])),
     repeatIds: new Set(data.people.filter(hasRepeatWork).map((p) => p.id)),
     byCompany,
     exactNames,
@@ -479,7 +493,10 @@ export function suggestDirectory(index: PublicIndex, text: string) {
       })
   }
   for (const { id, name } of index.networks) {
-    const score = rank(fold(name))
+    const score =
+      id === 'yc' && q === 'yc'
+        ? 4
+        : Math.max(rank(fold(name)), rank(fold(networkSearchName({ id, name }))))
     if (score) hits.push({ name, kind: 'Network', rank: score, params: { group: id } })
   }
   return hits
@@ -568,6 +585,17 @@ export function searchDirectory(
   if (group && repositoryURL(filtered[0]?.work.url || '')) {
     const commits = (c: PublicCredit) => Number(c.role.match(/(\d+) commits?$/)?.[1] || 0)
     filtered.sort((a, b) => commits(b.work) - commits(a.work))
+  }
+  // Apply the published order before pagination, without overriding name relevance.
+  if (!order && !team && (!group || group === 'yc')) {
+    const roster = (group === 'yc' && !query) || query === 'yc' || query === 'y combinator'
+    const review = query === 'recent transition'
+    if (roster || review) {
+      const position = (p: PublicPerson) =>
+        (review ? p.ycReview?.research?.position : index.ycOrder.get(p.id)) ?? Number.MAX_SAFE_INTEGER
+      filtered.sort((a, b) => position(a.p) - position(b.p))
+      return { rows: filtered, counts, total, evidenceCounts, resolved }
+    }
   }
   if (!words.length && !team) return { rows: filtered, counts, total, evidenceCounts, resolved }
   const rank = (r: (typeof hits)[number]) => {

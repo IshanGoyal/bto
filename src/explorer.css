@@ -106,15 +106,22 @@
   overflow-wrap: anywhere;
   line-height: 1.08;
 }
-.ex-intro p {
-  font-size: 15px;
-  line-height: 1.55;
-  color: var(--quiet);
-  margin-top: 6px;
-  max-width: 690px;
+.ex-crumbs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 19px;
+  font-size: 13px;
 }
-.ex-tide ~ p {
-  max-width: 55%;
+.ex-crumbs .ex-back {
+  margin-bottom: 0;
+}
+.ex-crumbs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .ex-intro a,
 .ex-source a {
@@ -599,12 +606,6 @@ dialog.ex-profile {
   }
   .ex-intro h1 {
     font-size: 38px;
-  }
-  .ex-intro p,
-  .ex-tide ~ p {
-    font-size: 13px;
-    max-width: none;
-    margin-top: 8px;
   }
   .ex-tide {
     top: 44px;

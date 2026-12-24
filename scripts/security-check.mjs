@@ -59,7 +59,7 @@ for (const route of ['directory', 'owner-reviews', 'saved', 'photo', 'public-wor
   }
 }
 const forbidden =
-  /^(?:ycReview|notes?|email|phone|socialLinks|socialChecks|owner|basis|readiness|founder|activeFounder|roleProof|reviews?|score|watch|saved|secret|token|password)$/i
+  /^(?:position|ycReview|notes?|email|phone|socialLinks|socialChecks|owner|basis|readiness|founder|activeFounder|roleProof|reviews?|score|watch|saved|secret|token|password)$/i
 function inspect(obj) {
   if (typeof obj === 'string') {
     assert(!/bookface/i.test(obj), 'Private reference in guest output')
@@ -113,6 +113,11 @@ if (process.argv.includes('--production-edition')) {
   assert.equal(new Set(yc.people.map((p) => p.id)).size, 475)
   const cohort = query(new URLSearchParams({ view: 'People', group: 'yc' }))
   assert.equal(cohort.total, 475)
+  assert.equal(new Set(yc.ycOrder).size, yc.ycOrder.length)
+  assert(yc.ycOrder.length > 0 && yc.ycOrder.length <= 35)
+  assert.deepEqual(cohort.people.slice(0, yc.ycOrder.length).map(p => p.id), yc.ycOrder)
+  assert.equal(cohort.group, 'Y Combinator founders')
+  assert.equal(query(new URLSearchParams({view:'People',group:'yc',q:'recent transition'})).total, 0)
   for (const person of yc.people) {
     assert(person.ycBatches.length && person.credits.length)
     const { profile } = query(new URLSearchParams({ view: 'Profile', id: person.id }))

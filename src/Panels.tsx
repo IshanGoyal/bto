@@ -545,7 +545,6 @@ export function Whispers({
           Add lead
         </button>
       </div>
-      <p>Public reports and private tips stay here until you confirm them.</p>
       {feed && (
         <section className="signal-source">
           <a href="https://x.com/ArfurGrok" target="_blank" rel="noreferrer">
@@ -789,7 +788,6 @@ export function Library({
   return (
     <div className="page">
       <h1>Saved</h1>
-      <p>Private notes, shortlists and follow-ups.</p>
       {!!Object.keys(saved.views).length && <h3 className="lined">Saved views</h3>}
       {Object.entries(saved.views).map(([name, f]) => (
         <div className="library-row" key={name}>

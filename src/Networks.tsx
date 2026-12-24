@@ -36,14 +36,6 @@ export function networkTab() {
   const hash = location.hash.split('/')[1]
   return Object.hasOwn(tabs, hash) ? (hash as NetworkTab) : 'all'
 }
-const details: Partial<Record<NetworkTab, string>> = {
-  lists: 'X list membership does not confirm participation.',
-  paradigm: 'Self-reported fellows and other accounts on the X list.',
-  jmail: 'Creators and contributors credited by Jmail.',
-  macro: 'Director and review board of the Macrogrants Foundation.',
-  shared: 'People who worked with Jmail contributors on other projects.',
-  recommended: 'Recommendations from Luke Igel.',
-}
 export function Label({ link }: { link: BuilderLink }) {
   const Icon = {
     jmail: Mail,
@@ -248,7 +240,6 @@ export function Networks({
             <h1 className={program ? 'program-heading' : undefined}>
               {tab === 'lists' ? 'Program lists' : program?.name || 'Builder networks'}
             </h1>
-            {details[tab] && <p>{details[tab]}</p>}
           </div>
           <svg aria-hidden="true" className="net-swell" viewBox="0 0 334 90" fill="none">
             {Array.from({ length: 23 }, (_, i) => (
@@ -304,7 +295,10 @@ export function Networks({
           ))}
         </div>
         {tab === 'lists' && stats.program ? (
-          <ProgramLists directory={stats.program} open={open} />
+          <>
+            <p className="rail-intro">X list membership does not confirm participation.</p>
+            <ProgramLists directory={stats.program} open={open} />
+          </>
         ) : (
           <div className="net-grid">
             <div className="net-list">
@@ -319,6 +313,7 @@ export function Networks({
                       {program.excluded} staff excluded
                     </a>
                     {' · '}
+                    {tab === 'paradigm' && 'Includes self-reported fellows and other accounts · '}
                     <time dateTime={program.captured}>Checked {program.captured}</time>
                   </p>
                   <div className="program-filters" role="group" aria-label="Fellowship evidence">

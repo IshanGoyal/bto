@@ -63,9 +63,6 @@ export function Home({
           <h1>
             The next <em>wave</em>
           </h1>
-          <p>
-            Search across the frontier for future founders.
-          </p>
           <SearchMenu remote={remote} input={input} go={go} index={index} value={query} change={change} />
           <div className="home-try">
             Try
