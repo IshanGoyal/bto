@@ -216,9 +216,7 @@ export function indexDirectory(data: Directory) {
   for (const [key, g] of groups) if (g.ids.length < 2) groups.delete(key)
   const networks = [...groups.values()].sort(
     (a, b) =>
-      Number(a.kind === 'Paper') - Number(b.kind === 'Paper') ||
-      b.ids.length - a.ids.length ||
-      a.name.localeCompare(b.name)
+      b.ids.length - a.ids.length || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
   )
   // Autocomplete counts use the very same rows and evidence as a committed search.
   // Start a company query with its credited people rather than scanning every person.

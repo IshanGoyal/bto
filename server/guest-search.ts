@@ -1,3 +1,4 @@
+import { networkPage } from '../src/networkPage'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
@@ -97,6 +98,12 @@ export function guestIndex(data: Directory) {
         })),
       }
     }
+    if (view === 'Networks' && input.has('page')) {
+      const params = new URLSearchParams(input)
+      params.set('q', q)
+      const result = networkPage(ix.networks, params)
+      return { total: result.total, networkPage: result }
+    }
     if (view === 'Networks') {
       const items = ix.networks.filter((g) => matches(fold(g.name + ' ' + g.kind), words, true))
       return {
@@ -138,6 +145,7 @@ export type GuestResults = {
   choices?: ReturnType<typeof searchChoices>
   profile?: PublicPerson | null
   companies?: { name: string; count: number; focus: string }[]
+  networkPage?: ReturnType<typeof networkPage>
   networks?: { name: string; count: number; id: string; kind: string }[]
   people?: (Pick<PublicPerson, 'name' | 'id' | 'org' | 'role' | 'photo' | 'fields'> & {
     work: PublicCredit
