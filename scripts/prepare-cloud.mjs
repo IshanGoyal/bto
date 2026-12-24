@@ -18,6 +18,12 @@ try {
 } catch {
   console.warn('Optional models unavailable. Using the full-text index.')
 }
+for (const file of ['guest-supplement.gz', 'guest-yc.gz']) {
+  if (fs.existsSync(file)) {
+    fs.mkdirSync(root + '/owner', { recursive: true })
+    fs.copyFileSync(file, root + '/owner/' + file)
+  }
+}
 await build({
   entryPoints: ['server/cloud.ts'],
   outfile: root + '/worker.mjs',

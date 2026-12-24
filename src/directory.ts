@@ -21,6 +21,17 @@ export type PublicCredit = {
   family?: string
 }
 export type PublicPerson = {
+  ycBatches?: string[]
+  ycReview?: {
+    stage: string
+    note: string
+    history: string
+    ended: string
+    acquired: string
+    recent: boolean
+    active: number
+    date: string
+  }
   activeFounder?: boolean
   leadership?: boolean
   socialChecks?: import('./social').SocialCheck[]
@@ -96,7 +107,14 @@ export function matches(text: string, words: string[][], prefix = false) {
     )
   )
 }
-export type Group = { id: string; name: string; kind: string; url: string; ids: string[] }
+export type Group = {
+  id: string
+  name: string
+  kind: string
+  url: string
+  role?: string
+  ids: string[]
+}
 export function groupKey(c: PublicCredit) {
   if (
     c.kind === 'Paper' ||
@@ -109,6 +127,41 @@ export function groupKey(c: PublicCredit) {
   }
   return ''
 }
+export function communityProject(title: string) {
+  return /^(hackher house|.* hacker house|.* fellowship( \d{4})?)$/.test(fold(title))
+}
+// Membership, employment and repeated citations of a single work do not count.
+export function hasRepeatWork(person: Pick<PublicPerson, 'credits'>) {
+  const urls = new Set<string>()
+  const titles = new Set<string>()
+  for (const c of person.credits) {
+    if (c.kind !== 'Paper' && c.kind !== 'Project') continue
+    if (
+      !c.url ||
+      !c.title ||
+      (c.kind === 'Project' && communityProject(c.title)) ||
+      c.title.endsWith(' · X list') ||
+      ['Macrogrants', 'Amazing People'].includes(c.title)
+    )
+      continue
+    const key = c.url
+      .replace(/^https?:\/\/(?:www\.)?/i, '')
+      .replace(/^youtube\.com\/watch\?v=/, 'youtu.be/')
+      .split(/[?#&]/)[0]
+      .replace(/\/$/, '')
+      .replace(
+        /^(?:doi.org\/10.48550\/arxiv\.|arxiv.org\/(?:abs|pdf)\/)([0-9.]+?)(?:v\d+|\.pdf)?$/i,
+        'arxiv/$1'
+      )
+    const title = fold(c.title)
+    if (!title || !key) continue
+    urls.add(key)
+    titles.add(title)
+    if (urls.size > 1 && titles.size > 1) return true
+  }
+  return false
+}
+
 export function indexDirectory(data: Directory) {
   const byId = new Map(data.people.map((p) => [p.id, p]))
   const sectors = new Map(data.sectors.map((s) => [s.id, s.name]))
@@ -126,6 +179,14 @@ export function indexDirectory(data: Directory) {
     .map((p) => {
       for (const field of new Set(p.fields))
         fieldCounts.set(field, (fieldCounts.get(field) || 0) + 1)
+      if (p.ycBatches?.length) {
+        const yc = groups.get('yc') || {
+          id: 'yc', name: 'YC · Y Combinator founders', kind: 'Directory',
+          url: 'https://www.ycombinator.com/founders', ids: [] as string[],
+        }
+        yc.ids.push(p.id)
+        groups.set(yc.id, yc)
+      }
       for (const c of p.credits) {
         const key = groupKey(c)
         if (!key) continue
@@ -141,6 +202,7 @@ export function indexDirectory(data: Directory) {
           name: c.title.replace(' · X list', ''),
           kind,
           url: c.url,
+          role: c.role,
           ids: [] as string[],
         }
         if (!g.ids.includes(p.id)) g.ids.push(p.id)
@@ -162,6 +224,12 @@ export function indexDirectory(data: Directory) {
         [
           p.name,
           top,
+          p.ycBatches?.length ? 'YC Y Combinator' : undefined,
+          ...(p.ycBatches || []),
+          ...(p.ycBatches && p.ycBatches.length > 1 ? ['repeat founder'] : []),
+          p.ycReview?.history,
+          p.ycReview?.stage,
+          p.ycReview?.recent ? 'recent transition' : undefined,
           p.basis?.summary,
           p.basis?.contribution?.text,
           p.basis?.alumni?.text,
@@ -216,9 +284,7 @@ export function indexDirectory(data: Directory) {
   for (const [key, g] of groups) if (g.ids.length < 2) groups.delete(key)
   const networks = [...groups.values()].sort(
     (a, b) =>
-      Number(a.kind === 'Paper') - Number(b.kind === 'Paper') ||
-      b.ids.length - a.ids.length ||
-      a.name.localeCompare(b.name)
+      b.ids.length - a.ids.length || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
   )
   // Autocomplete counts use the very same rows and evidence as a committed search.
   // Start a company query with its credited people rather than scanning every person.
@@ -234,6 +300,7 @@ export function indexDirectory(data: Directory) {
     }
   }
   return {
+    repeatIds: new Set(data.people.filter(hasRepeatWork).map((p) => p.id)),
     byCompany,
     exactNames,
     rows,
@@ -378,7 +445,8 @@ export function searchDirectory(
   group = '',
   readiness?: Facet,
   order?: Order,
-  literal = false
+  literal = false,
+  repeat = false
 ) {
   const resolved = literal ? q : resolveQuery(index, q)
   const competition = olympiadIntent(fold(resolved))
@@ -400,6 +468,7 @@ export function searchDirectory(
   const hits = candidates.filter(
     (r) =>
       (!order || eligible(r.p, order)) &&
+      (!repeat || index.repeatIds.has(r.p.id)) &&
       (!groupIds || groupIds.has(r.p.id)) &&
       (!rosterIds || rosterIds.has(r.p.id)) &&
       (!field || r.p.fields.includes(field)) &&

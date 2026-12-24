@@ -1,0 +1,136 @@
+import { YCBadge } from './YCBadge'
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Network,
+  Users,
+  ArrowDown,
+  PlayCircle,
+  Repeat2,
+} from 'lucide-react'
+import { networkTypes, networkType, type networkPage, type NetworkType } from './networkPage'
+import { count } from './shared'
+import './network-list.css'
+
+type Props = {
+  params: URLSearchParams
+  result?: ReturnType<typeof networkPage>
+  go: (values: Record<string, string>) => void
+}
+
+export function RepeatFilter({ active, toggle }: { active: boolean; toggle: () => void }) {
+  return (
+    <button
+      className="network-repeat"
+      aria-pressed={active}
+      onClick={toggle}
+      title="People credited on at least two distinct works across the directory"
+    >
+      <Repeat2 size={15} /> Repeat contributors
+    </button>
+  )
+}
+export function NetworkList({ params, result, go }: Props) {
+  const active = networkType(params)
+  const q = params.get('q') || ''
+  const repeat = params.get('repeat') === '1' ? '1' : ''
+  const change = (type: NetworkType, page = 1) =>
+    go({ view: 'Networks', q, type, repeat, page: page === 1 ? '' : String(page) })
+  return (
+    <section className="network-list" aria-label="Network results">
+      <div className="network-types" role="group" aria-label="Network type">
+        {(Object.keys(networkTypes) as NetworkType[]).map((type) => (
+          <button key={type} aria-pressed={active === type} onClick={() => change(type)}>
+            {networkTypes[type]} <span>{result && count(result.counts[type])}</span>
+          </button>
+        ))}
+        <RepeatFilter
+          active={!!repeat}
+          toggle={() => go({ view: 'Networks', q, type: active, repeat: repeat ? '' : '1' })}
+        />
+      </div>
+      {repeat && (
+        <p className="network-hint">
+          Showing people credited on two or more distinct works across the directory.
+        </p>
+      )}
+      {result && (
+        <>
+          <div className="network-summary">
+            <span aria-live="polite">
+              {result.total
+                ? `${result.start + 1}–${result.start + result.rows.length} of ${count(result.total)}`
+                : '0 matches'}
+            </span>
+            <span>
+              People <ArrowDown aria-label="Largest first" />
+            </span>
+          </div>
+          {result.rows.map((g) => (
+            <button
+              key={g.id}
+              className="ex-network"
+              onClick={() =>
+                go({
+                  group: g.id,
+                  repeat,
+                  type: active,
+                  fromPage: String(result.page),
+                  fromQuery: q,
+                })
+              }
+            >
+              {g.id === 'yc' ? <YCBadge /> : g.category === 'research' ? (
+                <FileText />
+              ) : g.category === 'product' ? (
+                <Network />
+              ) : g.category === 'content' ? (
+                <PlayCircle />
+              ) : (
+                <Users />
+              )}
+              <span>
+                {g.name}
+                <small>
+                  {networkTypes[g.category]}
+                  {g.kind === 'X list' ? ' · X list' : ''}
+                </small>
+              </span>
+              <span>
+                {count(g.count)} {g.count === 1 ? 'person' : 'people'}
+              </span>
+              <ChevronRight />
+            </button>
+          ))}
+          {!result.total && (
+            <div className="ex-empty">
+              <p>No matching networks.</p>
+              {result.counts.all > 0 ? (
+                <button onClick={() => change('all')}>Show all matches</button>
+              ) : (
+                <button onClick={() => go({ view: 'Networks' })}>Clear filters</button>
+              )}
+            </div>
+          )}
+          {result.pages > 1 && (
+            <nav className="network-pages" aria-label="Network pages">
+              <button disabled={result.page === 1} onClick={() => change(active, result.page - 1)}>
+                <ChevronLeft /> Previous
+              </button>
+              <span>
+                Page {result.page} of {result.pages}
+              </span>
+              <button
+                disabled={result.page === result.pages}
+                onClick={() => change(active, result.page + 1)}
+              >
+                Next <ChevronRight />
+              </button>
+            </nav>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

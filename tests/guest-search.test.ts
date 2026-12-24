@@ -63,3 +63,150 @@ test('Guest pages cap public rows and never serialize review, proof or workspace
   }
   assert.equal(query(new URLSearchParams('view=Profile&id=owner-only')).profile, null)
 })
+
+test('Network pages separate publications and sort all kinds by distinct people before paging', () => {
+  const data: Directory = fixture()
+  for (const [i, person] of data.people.entries()) {
+    person.credits = i < 3 ? person.credits : []
+    for (let n = 0; n < 14; n++) {
+      if (i < 16 - n) {
+        const paper = {
+          kind: 'Paper' as const,
+          title: 'Test paper ' + n,
+          url: 'https://example.org/' + n,
+          role: 'Author',
+        }
+        person.credits.push(paper, paper)
+      }
+    }
+  }
+  const { query } = guestIndex(data)
+  const page = (q = '') => query(new URLSearchParams('view=Networks&page=1' + q)).networkPage!
+  assert.deepEqual(page().counts, { communities: 0, research: 14, product: 1, content: 0, all: 15 })
+  assert.equal(page('&type=product').rows[0].name, 'Illustration')
+  const first = page('&type=all')
+  assert.equal(first.rows.length, 12)
+  assert.equal(first.rows[0].count, 16)
+  assert.equal(first.pages, 2)
+  const second = query(new URLSearchParams('view=Networks&type=all&page=2')).networkPage!
+  const rows = [...first.rows, ...second.rows]
+  assert.equal(new Set(rows.map((x) => x.id)).size, 15)
+  assert.ok(rows.every((x, i) => !i || x.count <= rows[i - 1].count))
+  assert.equal(page('&q=paper').total, 14)
+  assert.equal(page('&type=groups&q=paper').total, 0)
+  assert.equal(page('&type=publications').total, 14)
+  assert.ok(!JSON.stringify(first).includes('"ids"'))
+})
+
+test('Repeat filtering spans categories, counts a person once and follows the network into people', () => {
+  const data: Directory = fixture()
+  const group = {
+    kind: 'Achievement' as const,
+    title: 'Paradigm Fellowship 2026 · X list',
+    role: 'Listed',
+    url: 'https://x.com/i/lists/12/members',
+  }
+  const video = {
+    kind: 'Project' as const,
+    title: 'Developer talk',
+    role: 'Presenter',
+    url: 'https://youtu.be/abc',
+  }
+  const paper = {
+    kind: 'Paper' as const,
+    title: 'Study',
+    role: 'Author',
+    url: 'https://example.org/study',
+  }
+  const product = data.people[0].credits[0]
+  data.people = data.people.slice(0, 5)
+  data.people[0].credits = [group, video, paper, product]
+  data.people[1].credits = [
+    group,
+    video,
+    video,
+    { ...video, url: 'https://www.youtube.com/watch?v=abc' },
+  ]
+  data.people[2].credits = [group, paper, { ...paper, url: 'https://example.org/mirror' }]
+  data.people[3].credits = [
+    group,
+    product,
+    { ...product, title: 'Same project', url: product.url + '#team' },
+  ]
+  data.people[4].credits = [
+    group,
+    { ...group, title: 'Other · X list', url: 'https://x.com/i/lists/13/members' },
+  ]
+  const { query } = guestIndex(data)
+  const page = (repeat: string) =>
+    query(new URLSearchParams({ view: 'Networks', page: '1', repeat })).networkPage!
+  assert.deepEqual(page('').counts, { all: 4, communities: 1, research: 1, content: 1, product: 1 })
+  assert.equal(page('').rows[0].count, 5)
+  for (const row of page('1').rows) {
+    assert.equal(row.count, 1)
+    const roster = query(new URLSearchParams({ view: 'People', group: row.id, repeat: '1' }))
+    assert.equal(roster.total, 1)
+    assert.equal(roster.people![0].id, data.people[0].id)
+  }
+  assert.equal(page('1').rows.length, 4)
+})
+
+test('Classifies work by what was released even when it shares a blog platform', () => {
+  const data: Directory = fixture()
+  for (const p of data.people)
+    p.credits = [
+      'Introducing our Training API',
+      'How we built our multi-agent research system',
+      'OWE-Bench',
+    ].map((title, i) => ({
+      kind: 'Project',
+      title,
+      url: 'https://example.org/blog/' + i,
+      role: 'Author',
+    }))
+  const { query } = guestIndex(data)
+  const page = query(new URLSearchParams('view=Networks&page=1')).networkPage!
+  assert.deepEqual(page.counts, { all: 3, communities: 0, research: 1, product: 1, content: 1 })
+  assert.deepEqual(Object.fromEntries(page.rows.map((r) => [r.name, r.category])), {
+    'Introducing our Training API': 'product',
+    'How we built our multi-agent research system': 'content',
+    'OWE-Bench': 'research',
+  })
+})
+
+test('A network with no qualifying people stays accessible from the unfiltered view', () => {
+  const { query } = guestIndex(fixture())
+  const page = (repeat: string) =>
+    query(new URLSearchParams({ view: 'Networks', page: '1', repeat })).networkPage!
+  const original = page('').rows[0]
+  assert.equal(original.count, 44)
+  assert.equal(page('1').total, 0)
+  assert.equal(
+    query(new URLSearchParams({ view: 'People', group: original.id, repeat: '1' })).total,
+    0
+  )
+  assert.equal(query(new URLSearchParams({ view: 'People', group: original.id })).total, 44)
+})
+
+test('YC is a community, with no private review or repeat work inferred from membership', () => {
+  const data: Directory = fixture()
+  data.people[1].name = data.people[0].name
+  for (const person of data.people.slice(0, 2)) {
+    person.ycBatches = ['S15', 'W21']
+    person.ycReview = {
+      stage: 'confidential', note: 'private note', history: 'private history',
+      ended: '', acquired: '', recent: true, active: 1, date: '2026-12-24',
+    }
+  }
+  const { query } = guestIndex(data)
+  const search = (params: string) => query(new URLSearchParams(params))
+  const group = search('view=People&group=yc')
+  assert.equal(group.total, 2)
+  assert.equal(new Set(group.people?.map(p => p.id)).size, 2)
+  assert.equal(search('view=People&group=yc&repeat=1').total, 0)
+  assert.equal(search('view=People&q=recent+transition').total, 0)
+  const profile = search('view=Profile&id=p0').profile
+  assert.deepEqual(profile?.ycBatches, ['S15', 'W21'])
+  assert.doesNotMatch(JSON.stringify([group, profile]), /ycReview|private history|confidential/)
+  assert.equal(search('view=Networks&type=communities&q=YC').networkPage?.rows[0]?.id, 'yc')
+})

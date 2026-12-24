@@ -1,13 +1,7 @@
+import { YCBadge } from './YCBadge'
+import { NetworkList, RepeatFilter } from './NetworkList'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronDown,
-  ChevronRight,
-  FileText,
-  Network,
-  Users,
-} from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, FileText } from 'lucide-react'
 import { directoryParams, directoryView, directoryLink, views } from './routes'
 import { indexDirectory, type PublicPerson } from './directory'
 import { Home } from './Home'
@@ -41,16 +35,28 @@ export function GuestExplorer() {
   const [profile, select] = useState<PublicPerson | null>()
   const page = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const key = new URLSearchParams({ view, q, field, team, group }).toString()
+  const type = params.get('type') || ''
+  const repeat = (group || view === 'Networks') && params.get('repeat') === '1' ? '1' : ''
+  const networkState = {
+    type,
+    repeat,
+    fromPage: params.get('fromPage') || '',
+    fromQuery: params.get('fromQuery') || '',
+  }
+  const key =
+    view === 'Networks'
+      ? new URLSearchParams({ view, q, type, repeat, page: params.get('page') || '1' }).toString()
+      : new URLSearchParams({ view, q, field, team, group, repeat }).toString()
   function go(v: Record<string, string>, replace = false) {
-    const next = new URLSearchParams(Object.entries(v).filter(([,value]) => !!value))
+    const next = new URLSearchParams(Object.entries(v).filter(([, value]) => !!value))
     if (replace) history.replaceState(null, '', directoryLink(next))
     else history.pushState({ profile: !!v.id }, '', directoryLink(next))
     if (!v.id && !replace) page.current?.scrollTo(0, 0)
     set(read())
   }
-  const filter = (v: Record<string, string>) => go({ view, q, field, team, group, ...v }, true)
-  const open = (id: string) => go({ view, q, field, team, group, id })
+  const filter = (v: Record<string, string>) =>
+    go({ view, q, field, team, group, ...networkState, ...v }, true)
+  const open = (id: string) => go({ view, q, field, team, group, ...networkState, id })
   useEffect(() => {
     const back = () => set(read())
     const focus = (e: KeyboardEvent) => {
@@ -89,9 +95,6 @@ export function GuestExplorer() {
                 : {
                     ...result,
                     people: result.people ? [...(old.people || []), ...result.people] : undefined,
-                    networks: result.networks
-                      ? [...(old.networks || []), ...result.networks]
-                      : undefined,
                   }
             )
             pending(false)
@@ -135,7 +138,7 @@ export function GuestExplorer() {
     return ix
   }, [data, profile])
   const total = data?.total || 0
-  const shown = data?.people?.length || data?.networks?.length || data?.companies?.length || 0
+  const shown = data?.people?.length || data?.companies?.length || 0
   const status = error ? (
     <p className="ex-empty">
       Couldn’t load results. <button onClick={() => location.reload()}>Retry</button>
@@ -150,7 +153,7 @@ export function GuestExplorer() {
           <span className="ex-name">
             <ProfilePicture src={p.photo?.path} />
             <span>
-              {p.name}
+              {p.name}{p.ycBatches?.length ? <YCBadge batches={p.ycBatches} /> : null}
               <small>
                 {p.fields
                   .map((f) => index?.sectors.get(f))
@@ -221,7 +224,19 @@ export function GuestExplorer() {
             {(team || group) && (
               <button
                 className="ex-back"
-                onClick={() => go({ view: team ? 'Companies' : 'Networks' })}
+                onClick={() =>
+                  go(
+                    team
+                      ? { view: 'Companies' }
+                      : {
+                          view: 'Networks',
+                          type: params.get('type') || '',
+                          repeat: repeat ? '1' : '',
+                          page: params.get('fromPage') || '',
+                          q: params.get('fromQuery') || '',
+                        }
+                  )
+                }
               >
                 <ArrowLeft />
                 All {team ? 'companies' : 'networks'}
@@ -229,13 +244,13 @@ export function GuestExplorer() {
             )}
             <h1>{team || data?.group || view}</h1>
             <p>
-              {team || group
+              {group === 'yc' ? 'Explore founders across Y Combinator batches.' : team || group
                 ? 'Current and past roles, collaborators and work credits.'
                 : view === 'People'
                   ? 'Search for future founders by name, role, company, or what they’ve built.'
                   : view === 'Companies'
                     ? 'Explore the teams and alumni behind each company.'
-                    : 'See how people connect through projects, research papers, and public lists.'}
+                    : 'Explore communities and the people behind research, products and content.'}
             </p>
           </div>
           <SearchMenu
@@ -246,7 +261,7 @@ export function GuestExplorer() {
             value={q}
             change={(q) => filter({ q })}
             go={(v) => (v.id ? open(v.id) : go(v))}
-            scope={{ field, team, group }}
+            scope={{ field, team, group, repeat: !!repeat }}
           >
             {view !== 'Networks' && (
               <label className="ex-select">
@@ -266,71 +281,87 @@ export function GuestExplorer() {
               </label>
             )}
           </SearchMenu>
-          <div className="ex-filters">
-            {(field || q) && (
-              <button className="outline" onClick={() => filter({ q: '', field: '' })}>
-                Clear filters
-              </button>
-            )}
-          </div>
-          {data && (
-            <div className="ex-section">
-              <h2 aria-live="polite">
-                {count(total)}{' '}
-                {total === 1
-                  ? view === 'People'
-                    ? 'person'
-                    : view === 'Companies'
-                      ? 'company'
-                      : 'network'
-                  : view.toLowerCase()}
-              </h2>
-              {view === 'People' && (
-                <>
-                  <span>Affiliation</span>
-                  <span>Selected work &amp; sources</span>
-                </>
+          {group && (
+            <div className="network-types">
+              <RepeatFilter
+                active={!!repeat}
+                toggle={() => filter({ repeat: repeat ? '' : '1' })}
+              />
+              <span className="network-hint">2+ distinct works across the directory</span>
+            </div>
+          )}
+          {view === 'Networks' ? (
+            <>
+              <NetworkList params={params} result={data?.networkPage} go={go} />
+              {status}
+            </>
+          ) : (
+            <>
+              <div className="ex-filters">
+                {(field || q) && (
+                  <button className="outline" onClick={() => filter({ q: '', field: '' })}>
+                    Clear filters
+                  </button>
+                )}
+              </div>
+              {data && (
+                <div className="ex-section">
+                  <h2 aria-live="polite">
+                    {count(total)}{' '}
+                    {total === 1
+                      ? view === 'People'
+                        ? 'person'
+                        : view === 'Companies'
+                          ? 'company'
+                          : 'network'
+                      : view.toLowerCase()}
+                  </h2>
+                  {view === 'People' && (
+                    <>
+                      <span>Affiliation</span>
+                      <span>Selected work &amp; sources</span>
+                    </>
+                  )}
+                </div>
               )}
-            </div>
+              {rows}
+              {data?.companies && (
+                <div className="ex-companies">
+                  {data.companies.map((c) => (
+                    <button key={c.name} onClick={() => go({ team: c.name })}>
+                      <span>
+                        <CompanyLogo name={c.name} />
+                        <b>{c.name}</b>
+                      </span>
+                      <small>{c.focus}</small>
+                      <span>
+                        {count(c.count)} people <ArrowRight />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {status ||
+                (!total ? (
+                  group && repeat ? (
+                    <div className="ex-empty">
+                      <p>No repeat contributors match these filters.</p>
+                      <button onClick={() => filter({ repeat: '', q: '', field: '' })}>
+                        Show everyone in this network
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="ex-empty">No matches in this view.</p>
+                  )
+                ) : (
+                  shown < total && (
+                    <button className="outline ex-more" onClick={() => more(shown)}>
+                      Show more <ChevronDown />
+                    </button>
+                  )
+                ))}
+            </>
           )}
-          {rows}
-          {data?.companies && (
-            <div className="ex-companies">
-              {data.companies.map((c) => (
-                <button key={c.name} onClick={() => go({ team: c.name })}>
-                  <span>
-                    <CompanyLogo name={c.name} />
-                    <b>{c.name}</b>
-                  </span>
-                  <small>{c.focus}</small>
-                  <span>
-                    {count(c.count)} people <ArrowRight />
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {data?.networks?.map((g) => (
-            <button className="ex-network" key={g.id} onClick={() => go({ group: g.id })}>
-              {g.kind === 'Paper' ? <FileText /> : g.kind === 'Project' ? <Network /> : <Users />}
-              <span>
-                {g.name}
-                <small>{g.kind}</small>
-              </span>
-              <span>{count(g.count)} people</span>
-              <ChevronRight />
-            </button>
-          ))}
-          {status ||
-            (!total ? (
-              <p className="ex-empty">No matches in this view.</p>
-            ) : (
-              shown < total && (
-                <button className="outline ex-more" onClick={() => more(shown)}>
-                  Show more <ChevronDown />
-                </button>
-              )
-            ))}
         </main>
       )}
       {id && profile === null && (

@@ -1,0 +1,16 @@
+.ex-page .yc-mark,.ex-profile .yc-mark {
+  display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+  margin-left:7px;box-sizing:border-box;height:17px;min-width:24px;padding:0 4px;
+  color:#993700;background:#fff1e6;border:1px solid #ffceaa;border-radius:5px;
+  font:700 10.5px/1 system-ui,sans-serif;letter-spacing:.01em;white-space:nowrap;
+}
+.network-list .ex-network > .yc-mark {margin:0;min-width:22px;height:21px;padding:0 2px}
+.ex-profile .yc-link {display:inline-flex;align-items:center;gap:7px;color:#963800;
+  background:#fff4e9;border:1px solid #ffd5b7;border-radius:7px;padding:6px 9px;
+  font-size:12px;font-weight:600;line-height:1.4;flex-wrap:wrap;text-align:left}
+.ex-profile .yc-link:hover{background:#ffe6d1}
+.ex-profile .yc-link .yc-mark {background:#eb5700;color:white;border:none;margin:0}
+.ex-profile .yc-private {background:#f5f7fb;border-radius:10px;padding:14px 16px;margin-top:16px;
+ font-size:13px;line-height:1.55;color:#263751;overflow-wrap:anywhere}
+.ex-profile .yc-private small{color:#55667b;display:block;margin-top:5px;white-space:normal}
+.ex-profile .yc-private p {margin:6px 0}

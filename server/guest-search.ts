@@ -1,3 +1,4 @@
+import { networkPage } from '../src/networkPage'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
@@ -48,7 +49,8 @@ function displayPerson(p: PublicPerson): PublicPerson {
           license: pic.license,
         }
       : undefined
-  return { id, name, org, role, fields, teams, tags, credits, photo }
+  const ycBatches = p.ycBatches?.filter(b => typeof b === 'string' && /^[WSPF]\d{2}$/.test(b))
+  return { id, name, org, role, fields, teams, tags, credits, photo, ycBatches }
 }
 export function guestIndex(data: Directory) {
   const companies = data.companies.map(({ name, sector, focus, aliases }) => ({
@@ -73,7 +75,8 @@ export function guestIndex(data: Directory) {
     )
     const words = terms(q)
     const section = ix.groups.get(group)
-    const scope = { field, team, group }
+    const repeat = !!group && input.get('repeat') === '1'
+    const scope = { field, team, group, repeat }
     const summary = { sectors, counts: Object.fromEntries(ix.fieldCounts), total: people.length }
     if (view === 'Suggest') return { choices: q ? searchChoices(ix, q, scope).slice(0, 8) : [] }
     if (view === 'Companies') {
@@ -97,6 +100,12 @@ export function guestIndex(data: Directory) {
         })),
       }
     }
+    if (view === 'Networks' && (input.has('page') || input.has('type') || input.has('repeat'))) {
+      const params = new URLSearchParams(input)
+      params.set('q', q)
+      const result = networkPage(ix, params)
+      return { total: result.total, networkPage: result }
+    }
     if (view === 'Networks') {
       const items = ix.networks.filter((g) => matches(fold(g.name + ' ' + g.kind), words, true))
       return {
@@ -111,7 +120,7 @@ export function guestIndex(data: Directory) {
       const profile = ix.byId.get(input.get('id') || '')
       return { profile: profile || null }
     }
-    const { rows } = searchDirectory(ix, q, field, team, group)
+    const { rows } = searchDirectory(ix, q, field, team, group, undefined, undefined, false, repeat)
     const page = rows.slice(offset, offset + (view === 'Home' ? 6 : size))
     return {
       ...summary,
@@ -124,6 +133,7 @@ export function guestIndex(data: Directory) {
         role: p.role,
         fields: p.fields,
         photo: p.photo,
+        ycBatches: p.ycBatches,
         work: displayCredit(work),
       })),
     }
@@ -138,8 +148,9 @@ export type GuestResults = {
   choices?: ReturnType<typeof searchChoices>
   profile?: PublicPerson | null
   companies?: { name: string; count: number; focus: string }[]
+  networkPage?: ReturnType<typeof networkPage>
   networks?: { name: string; count: number; id: string; kind: string }[]
-  people?: (Pick<PublicPerson, 'name' | 'id' | 'org' | 'role' | 'photo' | 'fields'> & {
+  people?: (Pick<PublicPerson, 'name' | 'id' | 'org' | 'role' | 'photo' | 'fields' | 'ycBatches'> & {
     work: PublicCredit
   })[]
 }
@@ -158,6 +169,18 @@ async function loadGuestIndex() {
   ])
   base.people.push(...extra.people)
   base.companies.push(...extra.companies)
+  const yc = await checked('.cloud/owner/guest-yc.gz', '807dcaecb7099a86ad014a1e610e84ae5feb2d47a83bb430c091a7f036b50922')
+  const profiles = new Map(base.people.map(p => [p.id, p]))
+  for (const row of yc.people) {
+    const prior = profiles.get(row.id)
+    if (prior) {
+      if (prior.name !== row.name || prior.ycBatches) throw Error('YC identity mismatch')
+      prior.ycBatches = row.ycBatches
+      prior.teams = [...new Set([...prior.teams, ...row.teams])]
+      prior.credits.push(...row.credits)
+    } else profiles.set(row.id,row)
+  }
+  base.people = [...profiles.values()]
   return guestIndex(base)
 }
 

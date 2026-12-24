@@ -59,9 +59,10 @@ for (const route of ['directory', 'owner-reviews', 'saved', 'photo', 'public-wor
   }
 }
 const forbidden =
-  /^(?:notes?|email|phone|socialLinks|socialChecks|owner|basis|readiness|founder|activeFounder|roleProof|reviews?|score|watch|saved|secret|token|password)$/i
+  /^(?:ycReview|notes?|email|phone|socialLinks|socialChecks|owner|basis|readiness|founder|activeFounder|roleProof|reviews?|score|watch|saved|secret|token|password)$/i
 function inspect(obj) {
   if (typeof obj === 'string') {
+    assert(!/bookface/i.test(obj),'Private reference in guest output')
     assert(
       !/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|(?:^|\s)(?:\+?1[ -]?)?\(?\d{3}\)?[ -]\d{3}[- ]\d{4}(?:$|\s)/i.test(
         obj
@@ -106,6 +107,20 @@ if (process.argv.includes('--production-edition')) {
   }
   data.people.push(...extra.people)
   assert.equal(ids.size, 12150)
+  const yc = JSON.parse(gunzipSync(readFileSync('.cloud/owner/guest-yc.gz')))
+  inspect(yc)
+  assert.equal(yc.people.length,475)
+  assert.equal(new Set(yc.people.map(p=>p.id)).size,475)
+  const cohort=query(new URLSearchParams({view:'People',group:'yc'}))
+  assert.equal(cohort.total,475)
+  for (const person of yc.people) {
+    assert(person.ycBatches.length && person.credits.length)
+    const {profile}=query(new URLSearchParams({ view:'Profile', id:person.id }))
+    assert(profile && profile.name===person.name && profile.ycBatches.length===person.ycBatches.length)
+    if(!ids.has(person.id))data.people.push(person)
+    ids.add(person.id)
+  }
+  assert.equal(ids.size,12613)
   let profiles = 0,
     credits = 0,
     results = 0,

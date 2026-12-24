@@ -113,7 +113,7 @@ export function SearchMenu({
   const q = value.trim()
   const local = useChoices(index, q, scope, searchChoices, open && enabled && !remote)
   const [suggested,setSuggested]=useState<{key:string;items:Choice[]}>()
-  const key=new URLSearchParams({view:'Suggest',q,field:scope?.field||'',team:scope?.team||'',group:scope?.group||''}).toString()
+  const key=new URLSearchParams({view:'Suggest',q,field:scope?.field||'',team:scope?.team||'',group:scope?.group||'',repeat:scope?.repeat?'1':''}).toString()
   useEffect(()=>{
     if(!remote||!open||!enabled||!q)return
     const controller=new AbortController()
@@ -316,7 +316,7 @@ export function SearchAlternatives({
   const { options } = useChoices(index, q, scope, emptyChoices)
   const withoutText = useMemo(() => {
     const { field, team, group, readiness, order } = scope
-    return searchDirectory(index, '', field, team, group, readiness, order).rows.length
+    return searchDirectory(index, '', field, team, group, readiness, order,false,scope.repeat).rows.length
   }, [index, scope])
   return (
     <div className="ex-empty ex-alternatives">

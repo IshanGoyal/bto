@@ -1,0 +1,104 @@
+.network-types,
+.network-pages,
+.network-summary,
+.network-summary span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.network-types {
+  margin: 18px 0 12px;
+  flex-wrap: wrap;
+}
+.network-types button,
+.network-pages button {
+  font:
+    500 13px Inter,
+    sans-serif;
+  gap: 7px;
+  padding: 9px 13px;
+  color: var(--quiet);
+  border-radius: 8px;
+}
+.network-types span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+.network-types button[aria-pressed='true'],
+.network-types button:hover,
+.network-pages button:enabled:hover {
+  color: var(--blue);
+  background: #edf4ff;
+}
+.network-summary,
+.network-pages {
+  justify-content: space-between;
+  color: var(--quiet);
+}
+.network-summary {
+  font: 11px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid #d3deea;
+  padding: 10px 36px 10px 12px;
+}
+.network-summary svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+.network-pages {
+  margin: 18px 0 36px;
+  font-size: 13px;
+}
+.network-pages button {
+  color: var(--blue);
+}
+.network-pages button:disabled {
+  opacity: 0.45;
+  color: var(--quiet);
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .network-types {
+    gap: 2px;
+  }
+  .network-types button,
+  .network-pages button {
+    font-size: 12px;
+    gap: 4px;
+    padding: 10px 6px;
+  }
+  .network-types span {
+    font-size: 11px;
+  }
+  .network-summary {
+    padding-inline: 2px 24px;
+  }
+}
+.network-types button.network-repeat {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #cad9ec;
+  border-radius: 20px;
+  padding-inline: 13px;
+}
+.network-list .network-repeat {
+  margin-left: auto;
+}
+.network-repeat[aria-pressed='true'] {
+  border-color: var(--blue) !important;
+}
+.network-hint {
+  font-size: 13px;
+  color: var(--quiet);
+  margin: 5px 0;
+}
+.network-list .ex-network > span:last-of-type {
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  .network-list .network-repeat {
+    margin-left: 0;
+  }
+}
